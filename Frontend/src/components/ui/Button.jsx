@@ -21,6 +21,8 @@ const variants = {
   // Ghost with the brand colour ("Not now" on the consent screen).
   ghostBrand: `text-brand hover:bg-brand/5 ${fade}`,
   // Confirming a removal (ConfirmDialog).
+    // Orange call to action on app pages (Create group, Open dashboard).
+  accent: `bg-accent text-ink hover:bg-accent/90 ${fade}`,
   danger: `bg-danger text-white hover:bg-danger/90 ${fade}`,
 };
 

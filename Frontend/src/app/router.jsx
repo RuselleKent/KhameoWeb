@@ -42,6 +42,19 @@ import HostSubmittedPage from '../features/onboarding/pages/host/SubmittedPage';
 import HostProfilePage from '../features/onboarding/pages/host/ProfilePage';
 import HostReadyPage from '../features/onboarding/pages/host/ReadyPage';
 import HomePage from '../features/home/pages/HomePage';
+import AppLayout from '../components/layout/AppLayout';
+import ComingSoonPage from '../components/layout/ComingSoonPage';
+import GroupsPage from '../features/groups/pages/GroupsPage';
+import GroupLayout from '../features/groups/components/GroupLayout';
+import GroupDashboard from '../features/groups/pages/dashboard/GroupDashboard';
+import MembersAndHosts from '../features/groups/pages/dashboard/MembersAndHosts';
+import GroupUnits from '../features/groups/pages/dashboard/GroupUnits';
+import GroupActivities from '../features/groups/pages/dashboard/GroupActivities';
+import GroupAnnouncements from '../features/groups/pages/dashboard/GroupAnnouncements';
+import GroupAnalytics from '../features/groups/pages/dashboard/GroupAnalytics';
+import GroupSettings from '../features/groups/pages/dashboard/GroupSettings';
+import UnitDetail from '../features/groups/pages/dashboard/UnitDetail';
+import CreateActivity from '../features/groups/pages/activity/CreateActivity';
 
 // The member and coach paths have the same steps: invite code, profile, ready, tour.
 function invitePathRoutes(pathId, invitePage, profilePage, readyPage) {
@@ -186,6 +199,38 @@ export const router = createBrowserRouter([
             element: <RequireOnboarded />,
             children: [
               { path: 'home', element: <HomePage /> },
+              // FRONTEND ONLY: pages with the sidebar. Sample data, no backend yet.
+              {
+                element: <AppLayout />,
+                children: [
+                  { path: 'groups', element: <GroupsPage /> },
+                  { path: 'groups/new', element: <ComingSoonPage title="Create group" /> },
+                  { path: 'groups/join', element: <ComingSoonPage title="Join with code" /> },
+                  // "New activity" wizard. Outside GroupLayout so it has no banner or tabs.
+                  { path: 'groups/:groupId/activities/new', element: <CreateActivity /> },
+                  // One group's dashboard: GroupLayout shows the banner and tabs, each tab is its own page.
+                  {
+                    path: 'groups/:groupId',
+                    element: <GroupLayout />,
+                    children: [
+                      { index: true, element: <GroupDashboard />, handle: { crumb: 'Overview' } },
+                      { path: 'members', element: <MembersAndHosts />, handle: { crumb: 'Members & hosts' } },
+                      { path: 'units', element: <GroupUnits />, handle: { crumb: 'Units' } },
+                      { path: 'units/:unitId', element: <UnitDetail />, handle: { crumb: 'Units' } },
+                      { path: 'activities', element: <GroupActivities />, handle: { crumb: 'Activities' } },
+                      { path: 'announcements', element: <GroupAnnouncements />, handle: { crumb: 'Announcements' } },
+                      { path: 'analytics', element: <GroupAnalytics />, handle: { crumb: 'Analytics' } },
+                      { path: 'settings', element: <GroupSettings />, handle: { crumb: 'Settings / Group profile' } },
+                    ],
+                  },
+                  { path: 'practice', element: <ComingSoonPage title="Solo Practice" /> },
+                  { path: 'library', element: <ComingSoonPage title="Library" /> },
+                  { path: 'rehearsal', element: <ComingSoonPage title="Real Time Rehearsal" /> },
+                  { path: 'analytics', element: <ComingSoonPage title="Analytics" /> },
+                  { path: 'settings', element: <ComingSoonPage title="Settings" /> },
+                  { path: 'notifications', element: <ComingSoonPage title="Notifications" /> },
+                ],
+              },
               // Opened by record buttons when there is no recording consent (useRecordingGate).
               { path: 'recording-consent', element: <RecordingConsentPage /> },
               // Apply (or reapply) as a Host later; the same pages as in onboarding.
