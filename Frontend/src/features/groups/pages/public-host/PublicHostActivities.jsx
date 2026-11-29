@@ -1,9 +1,10 @@
-// FRONTEND ONLY: Activities tab for the Primary Host of a public group (/groups/:groupId/activities).
+// FRONTEND ONLY: Activities tab for the Primary Host and Co-Hosts of a public group (/groups/:groupId/activities).
+// Both can publish Coach Questions and manage slots, so they share this page; only the note at the bottom differs.
 // Sample data is at the bottom. "Review and publish" opens the review page; "Manage slots" opens the slot board.
 
 import { useState } from 'react';
 import { Plus } from 'lucide-react';
-import { useLocation, useParams } from 'react-router-dom';
+import { useLocation, useOutletContext, useParams } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
 import { cn } from '../../../../lib/utils';
 import MemberActivityCard from '../../components/MemberActivityCard';
@@ -20,10 +21,11 @@ const FILTERS = [
 
 /**
  * Every activity in the public group. Each activity owns its slots; members join to take one.
- * The Primary Host publishes the Coach's questions and manages slots.
+ * The Primary Host or a Co-Host publishes the Coach’s questions and manages slots.
  */
 export default function PublicHostActivities() {
     const { groupId } = useParams();
+    const { group } = useOutletContext();
     const { state } = useLocation();
     const [filter, setFilter] = useState('all');
     // FRONTEND ONLY: the review page sends back `{ published: activityId }` after "Publish".
@@ -40,7 +42,7 @@ export default function PublicHostActivities() {
             <div className="flex items-center gap-3">
                 <h2 className="text-xl leading-tight text-ink">Activities</h2>
                 <Pill>{SAMPLE_ACTIVITIES.length} activities</Pill>
-                <Button to={`/groups/${groupId}/activities/new`} size="sm" className="ml-auto">
+                <Button to={`/groups/${groupId}/activities/compose`} size="sm" className="ml-auto">
                     <Plus aria-hidden="true" className="size-4" />
                     New activity
                 </Button>
@@ -82,6 +84,7 @@ export default function PublicHostActivities() {
             </div>
 
             <p className="text-xs text-muted">
+                {group.role === 'publicCohost' && 'Co-Hosts create, publish and manage slots. '}
                 The Primary Host, Co-Host and Coach can all create activities. Slots per activity can’t exceed{' '}
                 {MAX_SLOTS}.
             </p>

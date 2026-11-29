@@ -1,4 +1,5 @@
-// FRONTEND ONLY: Members tab for the Primary Host of a public group (/groups/:groupId/members).
+// FRONTEND ONLY: Members tab of a public group (/groups/:groupId/members), for the Primary Host
+// and, with `viewOnly`, for a Co-Host (no join requests or export; the Co-Host can't admit or change roles).
 // Sample data is at the bottom.
 // BACKEND: `query` below holds everything the members endpoint needs (role, search, filters, sort, page, perPage).
 // Send it as query parameters and replace `filterSample(...)` with the rows and total from the response.
@@ -32,8 +33,8 @@ const SELECTS = [
 
 const EMPTY_FILTERS = { search: '', status: 'All', joined: 'Any time', activity: 'Any', sort: 'Recently active' };
 
-/** Everyone in the group, with filters, CSV export and pages. */
-export default function PublicHostMembers() {
+/** Everyone in the group, with filters, CSV export and pages. `viewOnly`: the Co-Host's read-only version. */
+export default function PublicHostMembers({ viewOnly = false }) {
     const { groupId } = useParams();
     const { setPageCrumb } = useOutletContext();
     const navigate = useNavigate();
@@ -51,9 +52,13 @@ export default function PublicHostMembers() {
 
     const query = { role, ...filters, page, perPage };
     const { rows: sampleRows, total } = filterSample(query);
-    // The Primary Host row is you, so it shows your own name and email.
+    // Your own row (Primary Host, or Co-Host when `viewOnly`) shows your name and email.
+    // BACKEND: the API can mark the signed-in user's row instead of matching on role.
+    const myRole = viewOnly ? 'Co-Host' : 'Primary Host';
     const rows = sampleRows.map((member) =>
-        member.you ? { ...member, name: user?.display_name || user?.name || 'You', email: user?.email ?? '' } : member,
+        member.role === myRole
+            ? { ...member, you: true, name: user?.display_name || user?.name || 'You', email: user?.email ?? '' }
+            : member,
     );
     const pageCount = Math.max(1, Math.ceil(total / perPage));
     const first = total === 0 ? 0 : (page - 1) * perPage + 1;
@@ -78,13 +83,23 @@ export default function PublicHostMembers() {
             <div className="flex items-center gap-3">
                 <h2 className="text-xl leading-tight text-ink">Members</h2>
                 <Pill>{ROLE_COUNTS.all} members</Pill>
-                <span className="ml-auto text-xs text-muted">You can admit members, change roles and suspend</span>
-                <Button to={`/groups/${groupId}/members/requests`} size="sm">
-                    Join requests · {SAMPLE_JOIN_REQUESTS}
-                </Button>
-                <Button variant="neutral" size="sm" onClick={() => downloadCsv(rows)}>
-                    Export CSV
-                </Button>
+                {viewOnly ? (
+                    <span className="ml-auto text-xs text-muted">
+                        View only · Only the Primary Host can admit members or change roles
+                    </span>
+                ) : (
+                    <>
+                        <span className="ml-auto text-xs text-muted">
+                            You can admit members, change roles and suspend
+                        </span>
+                        <Button to={`/groups/${groupId}/members/requests`} size="sm">
+                            Join requests · {SAMPLE_JOIN_REQUESTS}
+                        </Button>
+                        <Button variant="neutral" size="sm" onClick={() => downloadCsv(rows)}>
+                            Export CSV
+                        </Button>
+                    </>
+                )}
             </div>
 
             <div role="group" aria-label="Filter by role" className="inline-flex gap-1 rounded-xl bg-divider/70 p-1">
@@ -383,13 +398,12 @@ const SAMPLE_JOIN_REQUESTS = 5;
 // `order` is the join order, for "Newest". `slot` is empty when the member has no slot.
 // `id` opens the member's page. FRONTEND ONLY: only 5 sample members have one;
 // BACKEND: every member from the API will have an id.
-// `you: true` is the signed-in Primary Host (shown with their own name and email).
+// The signed-in user's row is picked by role on this screen (see `myRole`).
 const SAMPLE_MEMBERS = [
     {
         order: 1,
-        you: true,
-        name: 'You',
-        email: '',
+        name: 'Paolo Cruz',
+        email: 'paolo.cruz@gmail.com',
         role: 'Primary Host',
         status: 'Active',
         joined: 'Sep 1, 2026',

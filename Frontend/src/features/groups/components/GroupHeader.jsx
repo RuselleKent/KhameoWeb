@@ -11,6 +11,8 @@ import GroupCover from './GroupCover';
 const ROLE_NOTES = {
     member: "You're a member",
     publicHost: "You're the Primary Host",
+    publicCohost: "You're the Co-Host",
+    publicCoach: "You're the Coach",
 };
 
 /**
@@ -18,7 +20,7 @@ const ROLE_NOTES = {
  * group icon, name, details and the buttons for your role.
  * - Primary Host and Co-Host: "New activity" (goes to `newActivityTo`), plus "Saved templates" when `showTemplates`.
  * - Member: "Leave group", which asks first.
- * - Coach, private-group Member and public-group Primary Host: no buttons.
+ * - Coach, private-group Member, and the public-group Primary Host, Co-Host and Coach: no buttons.
  */
 export default function GroupHeader({ group, newActivityTo, showTemplates = false }) {
     const navigate = useNavigate();

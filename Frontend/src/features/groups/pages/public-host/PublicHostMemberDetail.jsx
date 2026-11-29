@@ -1,4 +1,5 @@
-// FRONTEND ONLY: one member of a public group, seen by the Primary Host (/groups/:groupId/members/:memberId).
+// FRONTEND ONLY: one member of a public group (/groups/:groupId/members/:memberId).
+// The Primary Host can manage them; a Co-Host only views (the "Manage" box is hidden).
 // Sample data is at the bottom. Change role, Suspend and Remove only change this screen. No backend calls.
 // BACKEND: load the member by `memberId` (profile, stats, activity history, membership).
 // "Change role", "Suspend" and "Remove from group" become API calls with `memberId`.
@@ -38,9 +39,11 @@ const ROLE_CHOICES = [
 /** Profile, activity history, membership facts and the Primary Host's controls for one member. */
 export default function PublicHostMemberDetail() {
     const { groupId, memberId } = useParams();
-    const { setPageCrumb } = useOutletContext();
+    const { group, setPageCrumb } = useOutletContext();
     const navigate = useNavigate();
     const member = SAMPLE_MEMBER_DETAILS[memberId];
+    // Only the Primary Host changes roles, suspends or removes members.
+    const canManage = group.role === 'publicHost';
     const membersPath = `/groups/${groupId}/members`;
 
     // FRONTEND ONLY: changes made on this screen. BACKEND: the reloaded member after each call.
@@ -162,40 +165,42 @@ export default function PublicHostMemberDetail() {
                         </dl>
                     </Panel>
 
-                    <section className="rounded-card bg-brand-soft p-4">
-                        <h3 className="text-sm font-semibold text-brand-dark">Manage {firstName}</h3>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                            <Button
-                                variant="neutral"
-                                size="sm"
-                                className={MANAGE_BUTTON}
-                                onClick={() => setDialog('role')}
-                            >
-                                Change role
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className={cn(
-                                    MANAGE_BUTTON,
-                                    isSuspended
-                                        ? 'bg-white text-ink!'
-                                        : 'bg-[#FBE4E2] text-danger! hover:bg-[#F8D3CF]!',
-                                )}
-                                onClick={() => (isSuspended ? setStatus('Active') : setDialog('suspend'))}
-                            >
-                                {isSuspended ? 'Unsuspend' : 'Suspend'}
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className={cn(MANAGE_BUTTON, 'bg-[#FBE4E2] text-danger! hover:bg-[#F8D3CF]!')}
-                                onClick={() => setDialog('remove')}
-                            >
-                                Remove from group
-                            </Button>
-                        </div>
-                    </section>
+                    {canManage && (
+                        <section className="rounded-card bg-brand-soft p-4">
+                            <h3 className="text-sm font-semibold text-brand-dark">Manage {firstName}</h3>
+                            <div className="mt-3 flex flex-wrap gap-2">
+                                <Button
+                                    variant="neutral"
+                                    size="sm"
+                                    className={MANAGE_BUTTON}
+                                    onClick={() => setDialog('role')}
+                                >
+                                    Change role
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className={cn(
+                                        MANAGE_BUTTON,
+                                        isSuspended
+                                            ? 'bg-white text-ink!'
+                                            : 'bg-[#FBE4E2] text-danger! hover:bg-[#F8D3CF]!',
+                                    )}
+                                    onClick={() => (isSuspended ? setStatus('Active') : setDialog('suspend'))}
+                                >
+                                    {isSuspended ? 'Unsuspend' : 'Suspend'}
+                                </Button>
+                                <Button
+                                    variant="ghost"
+                                    size="sm"
+                                    className={cn(MANAGE_BUTTON, 'bg-[#FBE4E2] text-danger! hover:bg-[#F8D3CF]!')}
+                                    onClick={() => setDialog('remove')}
+                                >
+                                    Remove from group
+                                </Button>
+                            </div>
+                        </section>
+                    )}
                 </aside>
             </div>
 

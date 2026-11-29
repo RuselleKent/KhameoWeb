@@ -79,6 +79,9 @@ import PublicHostJoinRequests from '../features/groups/pages/public-host/PublicH
 import PublicHostMemberDetail from '../features/groups/pages/public-host/PublicHostMemberDetail';
 import PublicHostWelcomeScreen from '../features/groups/pages/public-host/PublicHostWelcomeScreen';
 import PublicHostAccessSettings from '../features/groups/pages/public-host/PublicHostAccessSettings';
+import PublicCoachActivities from '../features/groups/pages/public-coach/PublicCoachActivities';
+import PublicCoachMembers from '../features/groups/pages/public-coach/PublicCoachMembers';
+import PublicActivityEditor from '../features/groups/pages/public-coach/PublicActivityEditor';
 
 // The member and coach paths have the same steps: invite code, profile, ready, tour.
 function invitePathRoutes(pathId, invitePage, profilePage, readyPage) {
@@ -243,7 +246,14 @@ export const router = createBrowserRouter([
                       { index: true, element: <GroupHome />, handle: { crumb: 'Overview' } },
                       {
                         path: 'members',
-                        element: <RoleSwitch host={<MembersAndHosts />} publicHost={<PublicHostMembers />} />,
+                        element: (
+                          <RoleSwitch
+                            host={<MembersAndHosts />}
+                            publicHost={<PublicHostMembers />}
+                            publicCohost={<PublicHostMembers viewOnly />}
+                            publicCoach={<PublicCoachMembers />}
+                          />
+                        ),
                         handle: { crumb: 'Members & hosts' },
                       },
                       // Public group Primary Host: people waiting to join through the invite link.
@@ -252,7 +262,7 @@ export const router = createBrowserRouter([
                         element: <PublicHostJoinRequests />,
                         handle: { crumb: 'Members / Join requests' },
                       },
-                      // Public group Primary Host: one member's page (it sets "Members / <name>").
+                      // Public group: one member's page (it sets "Members / <name>"). The Co-Host sees it view only.
                       {
                         path: 'members/:memberId',
                         element: <PublicHostMemberDetail />,
@@ -274,8 +284,17 @@ export const router = createBrowserRouter([
                             coach={<CoachActivities />}
                             unitMember={<UnitActivities />}
                             publicHost={<PublicHostActivities />}
+                            publicCohost={<PublicHostActivities />}
+                            publicCoach={<PublicCoachActivities />}
                           />
                         ),
+                        handle: { crumb: 'Activities' },
+                      },
+                      // Public group (Coach, Primary Host, Co-Host): write a new activity or edit a draft, inside the tabs.
+                      { path: 'activities/compose', element: <PublicActivityEditor />, handle: { crumb: 'Activities' } },
+                      {
+                        path: 'activities/:activityId/edit',
+                        element: <PublicActivityEditor />,
                         handle: { crumb: 'Activities' },
                       },
                       // Private group Member: one activity (UnitActivityDetail sets "Activities / <title>").
@@ -284,7 +303,7 @@ export const router = createBrowserRouter([
                         element: <UnitActivityDetail />,
                         handle: { crumb: 'Activities' },
                       },
-                      // Public group Primary Host: publish a Coach's activity, and one activity's slot board.
+                      // Public group Primary Host and Co-Host: publish a Coach's activity, and one activity's slot board.
                       {
                         path: 'activities/:activityId/review',
                         element: <PublicHostReviewActivity />,
@@ -329,7 +348,7 @@ export const router = createBrowserRouter([
                         element: <PublicHostAccessSettings />,
                         handle: { crumb: 'Settings / Access & activity' },
                       },
-                      // Public group tabs (Members and the Primary Host share the Feed).
+                      // Public group tabs (everyone in a public group shares the Feed).
                       { path: 'feed', element: <GroupFeed />, handle: { crumb: 'Feed' } },
                       { path: 'submissions', element: <MySubmissions />, handle: { crumb: 'My submissions' } },
                       {

@@ -49,6 +49,20 @@ const TABS = {
         { to: 'analytics', label: 'Analytics' },
         { to: 'settings', label: 'Settings' },
     ],
+    // A Co-Host of a public group: helps run activities and slots; the Primary Host keeps members and settings.
+    publicCohost: [
+        { to: '', label: 'Overview' },
+        { to: 'activities', label: 'Activities' },
+        { to: 'feed', label: 'Feed' },
+        { to: 'members', label: 'Members' },
+    ],
+    // A Coach of a public group: gives text feedback (no scores) on the activities they wrote.
+    publicCoach: [
+        { to: '', label: 'Feedback queue' },
+        { to: 'activities', label: 'Activities' },
+        { to: 'feed', label: 'Feed' },
+        { to: 'members', label: 'Members' },
+    ],
     // A Coach reviews submissions from their assigned Units.
     coach: [
         { to: '', label: 'Review queue' },
@@ -155,7 +169,8 @@ function isAlsoActive(tab, pathname, base) {
 // FRONTEND ONLY: sample groups keyed by the id in the URL (same ids as GroupsPage and the Sidebar).
 // `role` is the signed-in user's role in that group: 'host', 'cohost', 'coach', 'member' (public group),
 // 'unitMember' (private group: a Member who joined one Unit with its code)
-// or 'publicHost' (public group: you are its Primary Host).
+// 'publicHost' (public group: you are its Primary Host), 'publicCohost' (public group: you are a Co-Host)
+// or 'publicCoach' (public group: you are its Coach).
 // BACKEND: the group endpoint should return the same fields, with `role` worked out for the signed-in user.
 const SAMPLE_GROUPS = {
     'aclc-speech-center': {
@@ -207,5 +222,21 @@ const SAMPLE_GROUPS = {
         visibility: 'Public',
         memberCount: 248,
         role: 'publicHost',
+    },
+    'bulacan-open-mic': {
+        name: 'Bulacan Open Mic',
+        kind: 'community',
+        visibility: 'Public',
+        memberCount: 248,
+        primaryHost: 'Paolo Cruz',
+        role: 'publicCohost',
+    },
+    'malolos-open-mic': {
+        name: 'Malolos Open Mic',
+        kind: 'community',
+        visibility: 'Public',
+        memberCount: 248,
+        primaryHost: 'Paolo Cruz',
+        role: 'publicCoach',
     },
 };

@@ -69,6 +69,24 @@ const SAMPLE_GROUPS = [
         summary: '5 join requests, Impromptu Monday ready to publish',
         icon: 'mic',
     },
+    {
+        id: 'bulacan-open-mic',
+        name: 'Bulacan Open Mic',
+        visibility: 'Public',
+        role: 'Co-Host',
+        memberCount: 248,
+        summary: '10 submissions ready, 1 Coach Question to publish',
+        icon: 'mic',
+    },
+    {
+        id: 'malolos-open-mic',
+        name: 'Malolos Open Mic',
+        visibility: 'Public',
+        role: 'Coach',
+        memberCount: 248,
+        summary: '4 submissions need your feedback',
+        icon: 'mic',
+    },
 ];
 
 /** True when the user is this group's Primary Host or a Co-Host. */

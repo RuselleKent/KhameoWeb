@@ -8,9 +8,9 @@ import { useOutletContext } from 'react-router-dom';
  *
  * <RoleSwitch host={<GroupUnits />} cohost={<CoHostUnits />} />
  */
-export default function RoleSwitch({ host, cohost, coach, member, unitMember, publicHost }) {
+export default function RoleSwitch({ host, cohost, coach, member, unitMember, publicHost, publicCohost, publicCoach }) {
     const { group } = useOutletContext();
-    const pages = { host, cohost, coach, member, unitMember, publicHost };
+    const pages = { host, cohost, coach, member, unitMember, publicHost, publicCohost, publicCoach };
 
     return pages[group.role] ?? host;
 }
