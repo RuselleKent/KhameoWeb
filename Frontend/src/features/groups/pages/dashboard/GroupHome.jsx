@@ -5,6 +5,7 @@ import { useOutletContext } from 'react-router-dom';
 import CoachReviewQueue from '../coach/CoachReviewQueue';
 import MemberActivities from '../member/MemberActivities';
 import UnitMemberOverview from '../member/UnitMemberOverview';
+import PublicHostOverview from '../public-host/PublicHostOverview';
 import CoHostDashboard from './CoHostDashboard';
 import GroupDashboard from './GroupDashboard';
 
@@ -18,6 +19,7 @@ const FIRST_TAB_CRUMB = { member: 'Activities', coach: 'Review queue' };
  * - Coach: the Review queue
  * - Member of a public group: the group's Activities
  * - Member of a private group: their Unit's Overview
+ * - Primary Host of a public group: its Overview (slots, join requests, team)
  */
 export default function GroupHome() {
     const { group, setPageCrumb } = useOutletContext();
@@ -34,5 +36,6 @@ export default function GroupHome() {
     if (role === 'cohost') return <CoHostDashboard />;
     if (role === 'coach') return <CoachReviewQueue />;
     if (role === 'unitMember') return <UnitMemberOverview />;
+    if (role === 'publicHost') return <PublicHostOverview />;
     return <GroupDashboard />;
 }

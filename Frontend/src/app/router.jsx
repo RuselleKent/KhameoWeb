@@ -69,6 +69,16 @@ import UnitActivityDetail from '../features/groups/pages/member/UnitActivityDeta
 import UnitLeaderboard from '../features/groups/pages/member/UnitLeaderboard';
 import UnitAnnouncements from '../features/groups/pages/member/UnitAnnouncements';
 import UnitProgress from '../features/groups/pages/member/UnitProgress';
+import PublicHostActivities from '../features/groups/pages/public-host/PublicHostActivities';
+import PublicHostMembers from '../features/groups/pages/public-host/PublicHostMembers';
+import PublicHostAnalytics from '../features/groups/pages/public-host/PublicHostAnalytics';
+import PublicHostSettings from '../features/groups/pages/public-host/PublicHostSettings';
+import PublicHostReviewActivity from '../features/groups/pages/public-host/PublicHostReviewActivity';
+import PublicHostActivitySlots from '../features/groups/pages/public-host/PublicHostActivitySlots';
+import PublicHostJoinRequests from '../features/groups/pages/public-host/PublicHostJoinRequests';
+import PublicHostMemberDetail from '../features/groups/pages/public-host/PublicHostMemberDetail';
+import PublicHostWelcomeScreen from '../features/groups/pages/public-host/PublicHostWelcomeScreen';
+import PublicHostAccessSettings from '../features/groups/pages/public-host/PublicHostAccessSettings';
 
 // The member and coach paths have the same steps: invite code, profile, ready, tour.
 function invitePathRoutes(pathId, invitePage, profilePage, readyPage) {
@@ -231,8 +241,24 @@ export const router = createBrowserRouter([
                     children: [
                       // First tab: a different page for each role (GroupHome picks).
                       { index: true, element: <GroupHome />, handle: { crumb: 'Overview' } },
-                      { path: 'members', element: <MembersAndHosts />, handle: { crumb: 'Members & hosts' } },
-                      // RoleSwitch shows Co-Hosts and Coaches their own page (only their assigned Units).
+                      {
+                        path: 'members',
+                        element: <RoleSwitch host={<MembersAndHosts />} publicHost={<PublicHostMembers />} />,
+                        handle: { crumb: 'Members & hosts' },
+                      },
+                      // Public group Primary Host: people waiting to join through the invite link.
+                      {
+                        path: 'members/requests',
+                        element: <PublicHostJoinRequests />,
+                        handle: { crumb: 'Members / Join requests' },
+                      },
+                      // Public group Primary Host: one member's page (it sets "Members / <name>").
+                      {
+                        path: 'members/:memberId',
+                        element: <PublicHostMemberDetail />,
+                        handle: { crumb: 'Members' },
+                      },
+                      // RoleSwitch shows each role its own page on the same link; `host` is the fallback.
                       {
                         path: 'units',
                         element: <RoleSwitch host={<GroupUnits />} cohost={<CoHostUnits />} />,
@@ -247,6 +273,7 @@ export const router = createBrowserRouter([
                             cohost={<CoHostActivities />}
                             coach={<CoachActivities />}
                             unitMember={<UnitActivities />}
+                            publicHost={<PublicHostActivities />}
                           />
                         ),
                         handle: { crumb: 'Activities' },
@@ -256,6 +283,17 @@ export const router = createBrowserRouter([
                         path: 'activities/:activityId',
                         element: <UnitActivityDetail />,
                         handle: { crumb: 'Activities' },
+                      },
+                      // Public group Primary Host: publish a Coach's activity, and one activity's slot board.
+                      {
+                        path: 'activities/:activityId/review',
+                        element: <PublicHostReviewActivity />,
+                        handle: { crumb: 'Activities / Ready to publish' },
+                      },
+                      {
+                        path: 'activities/:activityId/slots',
+                        element: <PublicHostActivitySlots />,
+                        handle: { crumb: 'Activities / Slots' },
                       },
                       {
                         path: 'announcements',
@@ -270,9 +308,28 @@ export const router = createBrowserRouter([
                       },
                       { path: 'leaderboard', element: <UnitLeaderboard />, handle: { crumb: 'Leaderboard' } },
                       { path: 'progress', element: <UnitProgress />, handle: { crumb: 'My progress' } },
-                      { path: 'analytics', element: <GroupAnalytics />, handle: { crumb: 'Analytics' } },
-                      { path: 'settings', element: <GroupSettings />, handle: { crumb: 'Settings / Group profile' } },
-                      // Member tabs.
+                      {
+                        path: 'analytics',
+                        element: <RoleSwitch host={<GroupAnalytics />} publicHost={<PublicHostAnalytics />} />,
+                        handle: { crumb: 'Analytics' },
+                      },
+                      {
+                        path: 'settings',
+                        element: <RoleSwitch host={<GroupSettings />} publicHost={<PublicHostSettings />} />,
+                        handle: { crumb: 'Settings / Group profile' },
+                      },
+                      // Public group Primary Host: the other Settings pages (Group profile is `settings` above).
+                      {
+                        path: 'settings/welcome',
+                        element: <PublicHostWelcomeScreen />,
+                        handle: { crumb: 'Settings / Welcome screen' },
+                      },
+                      {
+                        path: 'settings/access',
+                        element: <PublicHostAccessSettings />,
+                        handle: { crumb: 'Settings / Access & activity' },
+                      },
+                      // Public group tabs (Members and the Primary Host share the Feed).
                       { path: 'feed', element: <GroupFeed />, handle: { crumb: 'Feed' } },
                       { path: 'submissions', element: <MySubmissions />, handle: { crumb: 'My submissions' } },
                       {

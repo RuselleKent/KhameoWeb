@@ -34,10 +34,20 @@ const TABS = {
     ],
     // A Member of a private group, who joined one Unit with its code.
     unitMember: [
-        { to: '', label: 'Overview' },
+        // "My progress" opens from the Overview, so Overview stays highlighted there.
+        { to: '', label: 'Overview', alsoActiveOn: ['progress'] },
         { to: 'activities', label: 'Activities' },
         { to: 'leaderboard', label: 'Leaderboard' },
         { to: 'announcements', label: 'Announcements' },
+    ],
+    // The Primary Host of a public group: no Units; members take slots in activities instead.
+    publicHost: [
+        { to: '', label: 'Overview' },
+        { to: 'activities', label: 'Activities' },
+        { to: 'feed', label: 'Feed' },
+        { to: 'members', label: 'Members' },
+        { to: 'analytics', label: 'Analytics' },
+        { to: 'settings', label: 'Settings' },
     ],
     // A Coach reviews submissions from their assigned Units.
     coach: [
@@ -119,7 +129,9 @@ export default function GroupLayout() {
                         className={({ isActive }) =>
                             cn(
                                 'grid h-9 place-items-center rounded-lg px-3 text-xs font-semibold transition-colors',
-                                isActive ? 'bg-brand text-white' : 'text-muted hover:text-ink',
+                                isActive || isAlsoActive(tab, pathname, base)
+                                    ? 'bg-brand text-white'
+                                    : 'text-muted hover:text-ink',
                             )
                         }
                     >
@@ -135,9 +147,16 @@ export default function GroupLayout() {
     );
 }
 
+/** True when a tab should look selected on another page too (`alsoActiveOn`, e.g. Overview on "My progress"). */
+function isAlsoActive(tab, pathname, base) {
+    return (tab.alsoActiveOn ?? []).some((path) => pathname.startsWith(`${base}/${path}`));
+}
+
 // FRONTEND ONLY: sample groups keyed by the id in the URL (same ids as GroupsPage and the Sidebar).
-// `role` is the signed-in user's role in that group: 'host', 'cohost', 'coach', 'member' (public group)
-// or 'unitMember' (private group: a Member who joined one Unit with its code).
+// `role` is the signed-in user's role in that group: 'host', 'cohost', 'coach', 'member' (public group),
+// 'unitMember' (private group: a Member who joined one Unit with its code)
+// or 'publicHost' (public group: you are its Primary Host).
+// BACKEND: the group endpoint should return the same fields, with `role` worked out for the signed-in user.
 const SAMPLE_GROUPS = {
     'aclc-speech-center': {
         name: 'ACLC Speech Center',
@@ -181,5 +200,12 @@ const SAMPLE_GROUPS = {
         memberCount: 28,
         primaryHost: 'Jane Cruz',
         role: 'unitMember',
+    },
+    'sta-maria-open-mic': {
+        name: 'Sta. Maria Open Mic',
+        kind: 'community',
+        visibility: 'Public',
+        memberCount: 248,
+        role: 'publicHost',
     },
 };

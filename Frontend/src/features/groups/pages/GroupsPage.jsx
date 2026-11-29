@@ -13,7 +13,7 @@ import GroupFilterTabs from '../components/GroupFilterTabs';
 // Roles are per group. "Hosting" = Primary Host or Co-Host. "Joined" = Coach or Member.
 const HOSTING_ROLES = ['Primary Host', 'Co-Host'];
 
-// FRONTEND ONLY: placeholder groups, one for each role.
+// FRONTEND ONLY: placeholder groups.
 const SAMPLE_GROUPS = [
     {
         id: 'aclc-speech-center',
@@ -59,6 +59,15 @@ const SAMPLE_GROUPS = [
         memberCount: 28,
         summary: 'Unit BSIT 4-A · Solution pitch due Oct 28',
         icon: 'school',
+    },
+    {
+        id: 'sta-maria-open-mic',
+        name: 'Sta. Maria Open Mic',
+        visibility: 'Public',
+        role: 'Primary Host',
+        memberCount: 248,
+        summary: '5 join requests, Impromptu Monday ready to publish',
+        icon: 'mic',
     },
 ];
 

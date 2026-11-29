@@ -11,13 +11,13 @@ import Pill from './Pill';
  *
  * activity = {
  *   title, type, status: { label, tone }, prompt?, chips: [],
- *   slots?: { taken, total, label },   // bar turns red when it's full
+ *   slots?: { taken, total, label, closed? },   // bar turns red when it's full, grey when `closed`
  *   footer, action: { label, variant?, disabled?, to? },   // `to` makes the button a link
  * }
  */
 export default function MemberActivityCard({ activity, onAction }) {
     const { slots, action } = activity;
-    const full = slots && slots.total > 0 && slots.taken >= slots.total;
+    const full = slots && !slots.closed && slots.total > 0 && slots.taken >= slots.total;
     const percent = slots?.total ? Math.min(100, Math.round((slots.taken / slots.total) * 100)) : 0;
 
     return (
@@ -49,7 +49,12 @@ export default function MemberActivityCard({ activity, onAction }) {
                     </div>
                     <div className="mt-1.5 h-1.5 rounded-full bg-divider">
                         <div
-                            className={cn('h-full rounded-full', full ? 'bg-danger' : 'bg-brand')}
+                            className={cn(
+                                'h-full rounded-full',
+                                full && 'bg-danger',
+                                slots.closed && 'bg-muted',
+                                !full && !slots.closed && 'bg-brand',
+                            )}
                             style={{ width: `${percent}%` }}
                         />
                     </div>

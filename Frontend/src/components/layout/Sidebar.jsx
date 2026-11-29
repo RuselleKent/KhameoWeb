@@ -28,6 +28,7 @@ const JOINED_GROUPS = [
     { id: 'aclc-debate-society', name: 'ACLC Debate Society' },
     { id: 'bulacan-speakers-guild', name: 'Bulacan Speakers Guild' },
     { id: 'aclc-communication-arts', name: 'ACLC Communication Arts' },
+    { id: 'sta-maria-open-mic', name: 'Sta. Maria Open Mic' },
 ];
 
 // FRONTEND ONLY: placeholder unread notification count.

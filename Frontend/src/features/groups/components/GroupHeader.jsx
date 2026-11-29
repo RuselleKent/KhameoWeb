@@ -7,12 +7,18 @@ import Button from '../../../components/ui/Button';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import GroupCover from './GroupCover';
 
+// Shown after the group details for these roles, e.g. "Public group · 248 members · You're a member".
+const ROLE_NOTES = {
+    member: "You're a member",
+    publicHost: "You're the Primary Host",
+};
+
 /**
  * Banner at the top of a group dashboard: the cover, then a strip with the
  * group icon, name, details and the buttons for your role.
  * - Primary Host and Co-Host: "New activity" (goes to `newActivityTo`), plus "Saved templates" when `showTemplates`.
  * - Member: "Leave group", which asks first.
- * - Coach: no buttons.
+ * - Coach, private-group Member and public-group Primary Host: no buttons.
  */
 export default function GroupHeader({ group, newActivityTo, showTemplates = false }) {
     const navigate = useNavigate();
@@ -27,8 +33,8 @@ export default function GroupHeader({ group, newActivityTo, showTemplates = fals
         `${group.visibility} group`,
         group.organization,
         `${group.memberCount} members`,
-        `Primary Host ${group.primaryHost}`,
-        isMember && "You're a member",
+        group.primaryHost && `Primary Host ${group.primaryHost}`,
+        ROLE_NOTES[group.role],
     ].filter(Boolean);
 
     // FRONTEND ONLY: nothing is saved. Replace with the backend "leave group" call.
