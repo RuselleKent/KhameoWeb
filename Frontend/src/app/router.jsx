@@ -46,7 +46,7 @@ import AppLayout from '../components/layout/AppLayout';
 import ComingSoonPage from '../components/layout/ComingSoonPage';
 import GroupsPage from '../features/groups/pages/GroupsPage';
 import GroupLayout from '../features/groups/components/GroupLayout';
-import GroupDashboard from '../features/groups/pages/dashboard/GroupDashboard';
+import GroupHome from '../features/groups/pages/dashboard/GroupHome';
 import MembersAndHosts from '../features/groups/pages/dashboard/MembersAndHosts';
 import GroupUnits from '../features/groups/pages/dashboard/GroupUnits';
 import GroupActivities from '../features/groups/pages/dashboard/GroupActivities';
@@ -55,6 +55,9 @@ import GroupAnalytics from '../features/groups/pages/dashboard/GroupAnalytics';
 import GroupSettings from '../features/groups/pages/dashboard/GroupSettings';
 import UnitDetail from '../features/groups/pages/dashboard/UnitDetail';
 import CreateActivity from '../features/groups/pages/activity/CreateActivity';
+import GroupFeed from '../features/groups/pages/member/GroupFeed';
+import MySubmissions from '../features/groups/pages/member/MySubmissions';
+import SubmissionDetail from '../features/groups/pages/member/SubmissionDetail';
 
 // The member and coach paths have the same steps: invite code, profile, ready, tour.
 function invitePathRoutes(pathId, invitePage, profilePage, readyPage) {
@@ -213,7 +216,8 @@ export const router = createBrowserRouter([
                     path: 'groups/:groupId',
                     element: <GroupLayout />,
                     children: [
-                      { index: true, element: <GroupDashboard />, handle: { crumb: 'Overview' } },
+                      // Host: Overview dashboard. Member: the group's Activities (GroupHome picks).
+                      { index: true, element: <GroupHome />, handle: { crumb: 'Overview' } },
                       { path: 'members', element: <MembersAndHosts />, handle: { crumb: 'Members & hosts' } },
                       { path: 'units', element: <GroupUnits />, handle: { crumb: 'Units' } },
                       { path: 'units/:unitId', element: <UnitDetail />, handle: { crumb: 'Units' } },
@@ -221,6 +225,14 @@ export const router = createBrowserRouter([
                       { path: 'announcements', element: <GroupAnnouncements />, handle: { crumb: 'Announcements' } },
                       { path: 'analytics', element: <GroupAnalytics />, handle: { crumb: 'Analytics' } },
                       { path: 'settings', element: <GroupSettings />, handle: { crumb: 'Settings / Group profile' } },
+                      // Member tabs.
+                      { path: 'feed', element: <GroupFeed />, handle: { crumb: 'Feed' } },
+                      { path: 'submissions', element: <MySubmissions />, handle: { crumb: 'My submissions' } },
+                      {
+                        path: 'submissions/:submissionId',
+                        element: <SubmissionDetail />,
+                        handle: { crumb: 'My submissions' },
+                      },
                     ],
                   },
                   { path: 'practice', element: <ComingSoonPage title="Solo Practice" /> },

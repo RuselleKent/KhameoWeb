@@ -1,26 +1,42 @@
 // FRONTEND ONLY: group banner. No backend calls.
 
-import { GraduationCap } from 'lucide-react';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { GraduationCap, LogOut, Mic } from 'lucide-react';
 import Button from '../../../components/ui/Button';
+import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import GroupCover from './GroupCover';
 
 /**
  * Banner at the top of a group dashboard: the cover, then a strip with the
- * group icon, name, details and the Host buttons.
- * `newActivityTo` is where "New activity" goes (the Create a group activity wizard).
- * `showTemplates` adds "Saved templates" (used on the Activities page).
+ * group icon, name, details and the buttons for your role.
+ * - Host: "New activity" (goes to `newActivityTo`), plus "Saved templates" when `showTemplates`.
+ * - Member: "Leave group", which asks first.
  */
 export default function GroupHeader({ group, newActivityTo, showTemplates = false }) {
+    const navigate = useNavigate();
+    const [confirmLeave, setConfirmLeave] = useState(false);
+    const isMember = group.role === 'member';
+    const isCommunity = group.kind === 'community';
+    const Icon = isCommunity ? Mic : GraduationCap;
+
     const details = [
         `${group.visibility} group`,
         group.organization,
         `${group.memberCount} members`,
         `Primary Host ${group.primaryHost}`,
-    ];
+        isMember && "You're a member",
+    ].filter(Boolean);
+
+    // FRONTEND ONLY: nothing is saved. Replace with the backend "leave group" call.
+    function leaveGroup() {
+        setConfirmLeave(false);
+        navigate('/groups');
+    }
 
     return (
         <header className="overflow-hidden rounded-card bg-brand-dark text-white">
-            <GroupCover className="h-24">
+            <GroupCover tone={isCommunity ? 'navy' : 'teal'} className="h-24">
                 <span className="absolute top-3 left-3 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold">
                     {group.visibility} group
                 </span>
@@ -28,7 +44,7 @@ export default function GroupHeader({ group, newActivityTo, showTemplates = fals
 
             <div className="flex items-center gap-4 px-3 py-4">
                 <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-brand">
-                    <GraduationCap aria-hidden="true" className="size-5" />
+                    <Icon aria-hidden="true" className="size-5" />
                 </span>
 
                 <div className="min-w-0 flex-1">
@@ -37,17 +53,42 @@ export default function GroupHeader({ group, newActivityTo, showTemplates = fals
                 </div>
 
                 <div className="flex shrink-0 gap-2">
-                    {showTemplates && (
-                        // FRONTEND ONLY: the templates screen isn't built yet.
-                        <Button variant="neutral" size="sm">
-                            Saved templates
+                    {isMember ? (
+                        <Button
+                            variant="neutral"
+                            size="sm"
+                            className="border-danger/40! text-danger!"
+                            onClick={() => setConfirmLeave(true)}
+                        >
+                            <LogOut aria-hidden="true" className="size-4" />
+                            Leave group
                         </Button>
+                    ) : (
+                        <>
+                            {showTemplates && (
+                                // FRONTEND ONLY: the templates screen isn't built yet.
+                                <Button variant="neutral" size="sm">
+                                    Saved templates
+                                </Button>
+                            )}
+                            <Button to={newActivityTo} variant="neutral" size="sm">
+                                New activity
+                            </Button>
+                        </>
                     )}
-                    <Button to={newActivityTo} variant="neutral" size="sm">
-                        New activity
-                    </Button>
                 </div>
             </div>
+
+            <ConfirmDialog
+                open={confirmLeave}
+                title={`Leave ${group.name}?`}
+                confirmLabel="Leave group"
+                onConfirm={leaveGroup}
+                onCancel={() => setConfirmLeave(false)}
+            >
+                You'll lose your activity slots and drafts in this group. You can join again later if it's still
+                public.
+            </ConfirmDialog>
         </header>
     );
 }
