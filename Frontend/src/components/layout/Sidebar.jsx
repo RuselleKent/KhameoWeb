@@ -25,6 +25,9 @@ const MAX_SIDEBAR_GROUPS = 3;
 const JOINED_GROUPS = [
     { id: 'aclc-speech-center', name: 'ACLC Speech Center' },
     { id: 'open-mic-mondays', name: 'Open Mic Mondays' },
+    { id: 'aclc-debate-society', name: 'ACLC Debate Society' },
+    { id: 'bulacan-speakers-guild', name: 'Bulacan Speakers Guild' },
+    { id: 'aclc-communication-arts', name: 'ACLC Communication Arts' },
 ];
 
 // FRONTEND ONLY: placeholder unread notification count.

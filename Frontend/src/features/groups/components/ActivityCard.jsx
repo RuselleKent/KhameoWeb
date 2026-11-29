@@ -9,8 +9,10 @@ import Pill from './Pill';
  * Activity card: state and type, date, title, a subtitle (audience or evaluator),
  * a progress bar, progress text and a button (Edit while Scheduled, otherwise View).
  * `editTo` is where "Edit" goes for a Scheduled activity.
+ * `onOpen` (optional) makes the button open something instead, e.g. a Coach's activity details modal.
+ * `action` (optional) replaces the button entirely: { label, to, variant }, e.g. a Member's "Open" or "Results".
  */
-export default function ActivityCard({ activity, editTo }) {
+export default function ActivityCard({ activity, editTo, onOpen, action }) {
     const state = ACTIVITY_STATES[activity.state];
     const progress = Math.round((activity.done / activity.total) * 100);
     const scheduled = activity.state === 'scheduled';
@@ -39,13 +41,17 @@ export default function ActivityCard({ activity, editTo }) {
 
             <div className="mt-auto flex items-center justify-between gap-3 pt-3">
                 <span className="text-xs text-ink">{activity.progressText}</span>
-                {scheduled ? (
-                    <Button to={editTo} variant="neutral" size="sm">
+                {action ? (
+                    <Button to={action.to} variant={action.variant ?? 'neutral'} size="sm">
+                        {action.label}
+                    </Button>
+                ) : scheduled ? (
+                    <Button to={onOpen ? undefined : editTo} onClick={onOpen} variant="neutral" size="sm">
                         Edit
                     </Button>
                 ) : (
-                    // FRONTEND ONLY: the activity results screen isn't built yet.
-                    <Button variant="neutral" size="sm">
+                    // FRONTEND ONLY: without `onOpen`, the activity results screen isn't built yet.
+                    <Button onClick={onOpen} variant="neutral" size="sm">
                         View
                     </Button>
                 )}

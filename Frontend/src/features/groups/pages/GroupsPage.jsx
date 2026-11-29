@@ -13,7 +13,7 @@ import GroupFilterTabs from '../components/GroupFilterTabs';
 // Roles are per group. "Hosting" = Primary Host or Co-Host. "Joined" = Coach or Member.
 const HOSTING_ROLES = ['Primary Host', 'Co-Host'];
 
-// FRONTEND ONLY: placeholder groups.
+// FRONTEND ONLY: placeholder groups, one for each role.
 const SAMPLE_GROUPS = [
     {
         id: 'aclc-speech-center',
@@ -32,6 +32,33 @@ const SAMPLE_GROUPS = [
         memberCount: 248,
         summary: 'Storytelling Night due Oct 30',
         icon: 'mic',
+    },
+    {
+        id: 'aclc-debate-society',
+        name: 'ACLC Debate Society',
+        visibility: 'Private',
+        role: 'Co-Host',
+        memberCount: 36,
+        summary: '2 join requests, Rebuttal Round opens Nov 3',
+        icon: 'school',
+    },
+    {
+        id: 'bulacan-speakers-guild',
+        name: 'Bulacan Speakers Guild',
+        visibility: 'Private',
+        role: 'Coach',
+        memberCount: 18,
+        summary: '6 recordings waiting for your feedback',
+        icon: 'default',
+    },
+    {
+        id: 'aclc-communication-arts',
+        name: 'ACLC Communication Arts',
+        visibility: 'Private',
+        role: 'Member',
+        memberCount: 28,
+        summary: 'Unit BSIT 4-A · Solution pitch due Oct 28',
+        icon: 'school',
     },
 ];
 
@@ -70,8 +97,6 @@ export default function GroupsPage() {
     return (
         <section className="mx-auto max-w-[1200px]">
             <title>Groups · Khameo</title>
-
-        
 
             <div className="flex items-center justify-between gap-4">
                 <h1 className="text-[32px] leading-tight text-ink">Groups</h1>
@@ -117,7 +142,7 @@ export default function GroupsPage() {
             )}
 
             {visibleGroups.length > 0 ? (
-                <div className="mt-6 grid grid-cols-2 gap-5 xl:grid-cols-3">
+                <div className="mt-6 grid grid-cols-2 gap-5">
                     {visibleGroups.map((group) => (
                         <GroupCard key={group.id} group={group} hosting={isHosting(group)} />
                     ))}

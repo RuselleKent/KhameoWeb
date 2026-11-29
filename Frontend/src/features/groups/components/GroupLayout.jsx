@@ -7,7 +7,7 @@ import { cn } from '../../../lib/utils';
 import GroupHeader from './GroupHeader';
 
 // One tab per page. `to` is added to /groups/:groupId.
-// A Host sees the full dashboard; a Member sees the group's activities and their own work.
+// Each role gets its own tabs: a Host the full dashboard, a Member the group's activities and their own work.
 const TABS = {
     host: [
         { to: '', label: 'Overview' },
@@ -18,10 +18,34 @@ const TABS = {
         { to: 'analytics', label: 'Analytics' },
         { to: 'settings', label: 'History & settings' },
     ],
+    // A Co-Host can't open group settings, so there's no History & settings tab.
+    cohost: [
+        { to: '', label: 'Overview' },
+        { to: 'members', label: 'Members' },
+        { to: 'units', label: 'Units' },
+        { to: 'activities', label: 'Activities' },
+        { to: 'announcements', label: 'Announcements' },
+        { to: 'analytics', label: 'Analytics' },
+    ],
     member: [
         { to: '', label: 'Activities' },
         { to: 'feed', label: 'Feed' },
         { to: 'submissions', label: 'My submissions' },
+    ],
+    // A Member of a private group, who joined one Unit with its code.
+    unitMember: [
+        { to: '', label: 'Overview' },
+        { to: 'activities', label: 'Activities' },
+        { to: 'leaderboard', label: 'Leaderboard' },
+        { to: 'announcements', label: 'Announcements' },
+    ],
+    // A Coach reviews submissions from their assigned Units.
+    coach: [
+        { to: '', label: 'Review queue' },
+        { to: 'activities', label: 'Activities' },
+        { to: 'members', label: 'Members' },
+        { to: 'analytics', label: 'Class analytics' },
+        { to: 'announcements', label: 'Announcements' },
     ],
 };
 
@@ -56,7 +80,7 @@ export default function GroupLayout() {
         );
     }
 
-    const tabs = TABS[group.role === 'member' ? 'member' : 'host'];
+    const tabs = TABS[group.role] ?? TABS.host;
 
     return (
         <section>
@@ -81,7 +105,8 @@ export default function GroupLayout() {
             <GroupHeader
                 group={group}
                 newActivityTo={`${base}/activities/new`}
-                showTemplates={pathname.endsWith('/activities')}
+                // Only the Primary Host keeps saved templates.
+                showTemplates={group.role === 'host' && pathname.endsWith('/activities')}
             />
 
             <nav aria-label="Group sections" className="mt-4 inline-flex gap-1 rounded-xl bg-divider/70 p-1">
@@ -111,7 +136,8 @@ export default function GroupLayout() {
 }
 
 // FRONTEND ONLY: sample groups keyed by the id in the URL (same ids as GroupsPage and the Sidebar).
-// `role` is the signed-in user's role in that group: 'host' or 'member'.
+// `role` is the signed-in user's role in that group: 'host', 'cohost', 'coach', 'member' (public group)
+// or 'unitMember' (private group: a Member who joined one Unit with its code).
 const SAMPLE_GROUPS = {
     'aclc-speech-center': {
         name: 'ACLC Speech Center',
@@ -129,5 +155,31 @@ const SAMPLE_GROUPS = {
         memberCount: 248,
         primaryHost: 'Paolo Cruz',
         role: 'member',
+    },
+    'aclc-debate-society': {
+        name: 'ACLC Debate Society',
+        kind: 'school',
+        visibility: 'Private',
+        organization: 'ACLC College of Sta. Maria',
+        memberCount: 36,
+        primaryHost: 'Carlo Mendoza',
+        role: 'cohost',
+    },
+    'bulacan-speakers-guild': {
+        name: 'Bulacan Speakers Guild',
+        kind: 'community',
+        visibility: 'Private',
+        memberCount: 18,
+        primaryHost: 'Andrea Lim',
+        role: 'coach',
+    },
+    'aclc-communication-arts': {
+        name: 'ACLC Communication Arts',
+        kind: 'school',
+        visibility: 'Private',
+        organization: 'ACLC College of Sta. Maria',
+        memberCount: 28,
+        primaryHost: 'Jane Cruz',
+        role: 'unitMember',
     },
 };

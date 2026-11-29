@@ -10,13 +10,16 @@ import GroupCover from './GroupCover';
 /**
  * Banner at the top of a group dashboard: the cover, then a strip with the
  * group icon, name, details and the buttons for your role.
- * - Host: "New activity" (goes to `newActivityTo`), plus "Saved templates" when `showTemplates`.
+ * - Primary Host and Co-Host: "New activity" (goes to `newActivityTo`), plus "Saved templates" when `showTemplates`.
  * - Member: "Leave group", which asks first.
+ * - Coach: no buttons.
  */
 export default function GroupHeader({ group, newActivityTo, showTemplates = false }) {
     const navigate = useNavigate();
     const [confirmLeave, setConfirmLeave] = useState(false);
     const isMember = group.role === 'member';
+    // Only the Primary Host and Co-Hosts create activities from the banner.
+    const isHosting = group.role === 'host' || group.role === 'cohost';
     const isCommunity = group.kind === 'community';
     const Icon = isCommunity ? Mic : GraduationCap;
 
@@ -53,7 +56,7 @@ export default function GroupHeader({ group, newActivityTo, showTemplates = fals
                 </div>
 
                 <div className="flex shrink-0 gap-2">
-                    {isMember ? (
+                    {isMember && (
                         <Button
                             variant="neutral"
                             size="sm"
@@ -63,18 +66,17 @@ export default function GroupHeader({ group, newActivityTo, showTemplates = fals
                             <LogOut aria-hidden="true" className="size-4" />
                             Leave group
                         </Button>
-                    ) : (
-                        <>
-                            {showTemplates && (
-                                // FRONTEND ONLY: the templates screen isn't built yet.
-                                <Button variant="neutral" size="sm">
-                                    Saved templates
-                                </Button>
-                            )}
-                            <Button to={newActivityTo} variant="neutral" size="sm">
-                                New activity
-                            </Button>
-                        </>
+                    )}
+                    {isHosting && showTemplates && (
+                        // FRONTEND ONLY: the templates screen isn't built yet.
+                        <Button variant="neutral" size="sm">
+                            Saved templates
+                        </Button>
+                    )}
+                    {isHosting && (
+                        <Button to={newActivityTo} variant="neutral" size="sm">
+                            New activity
+                        </Button>
                     )}
                 </div>
             </div>

@@ -2,23 +2,37 @@
 
 import { useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';
+import CoachReviewQueue from '../coach/CoachReviewQueue';
 import MemberActivities from '../member/MemberActivities';
+import UnitMemberOverview from '../member/UnitMemberOverview';
+import CoHostDashboard from './CoHostDashboard';
 import GroupDashboard from './GroupDashboard';
+
+// The router's crumb says "Overview"; these roles call their first tab something else.
+const FIRST_TAB_CRUMB = { member: 'Activities', coach: 'Review queue' };
 
 /**
  * /groups/:groupId opens a different page for each role:
- * a Host gets the Overview dashboard, a Member gets the group's Activities.
+ * - Primary Host: the Overview dashboard
+ * - Co-Host: their own Overview (permissions, their Units)
+ * - Coach: the Review queue
+ * - Member of a public group: the group's Activities
+ * - Member of a private group: their Unit's Overview
  */
 export default function GroupHome() {
     const { group, setPageCrumb } = useOutletContext();
-    const isMember = group.role === 'member';
+    const role = group.role;
 
-    // The router's crumb says "Overview"; a Member's first tab is "Activities".
     useEffect(() => {
-        if (!isMember) return undefined;
-        setPageCrumb('Activities');
+        const crumb = FIRST_TAB_CRUMB[role];
+        if (!crumb) return undefined;
+        setPageCrumb(crumb);
         return () => setPageCrumb(null);
-    }, [isMember, setPageCrumb]);
+    }, [role, setPageCrumb]);
 
-    return isMember ? <MemberActivities /> : <GroupDashboard />;
+    if (role === 'member') return <MemberActivities />;
+    if (role === 'cohost') return <CoHostDashboard />;
+    if (role === 'coach') return <CoachReviewQueue />;
+    if (role === 'unitMember') return <UnitMemberOverview />;
+    return <GroupDashboard />;
 }

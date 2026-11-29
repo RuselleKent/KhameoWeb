@@ -47,7 +47,8 @@ export default function GroupCard({ group, hosting }) {
                     <Chip highlight>{group.role}</Chip>
                 </div>
 
-                <p className="mt-3 text-sm text-muted">
+                {/* flex-1 pushes the button down so buttons in one row line up. */}
+                <p className="mt-3 flex-1 text-sm text-muted">
                     {group.memberCount} members · {group.summary}
                 </p>
 

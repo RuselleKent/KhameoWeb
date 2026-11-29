@@ -58,6 +58,17 @@ import CreateActivity from '../features/groups/pages/activity/CreateActivity';
 import GroupFeed from '../features/groups/pages/member/GroupFeed';
 import MySubmissions from '../features/groups/pages/member/MySubmissions';
 import SubmissionDetail from '../features/groups/pages/member/SubmissionDetail';
+import RoleSwitch from '../features/groups/components/RoleSwitch';
+import CoHostUnits from '../features/groups/pages/dashboard/CoHostUnits';
+import CoHostActivities from '../features/groups/pages/dashboard/CoHostActivities';
+import CoHostAnnouncements from '../features/groups/pages/dashboard/CoHostAnnouncements';
+import CoachActivities from '../features/groups/pages/coach/CoachActivities';
+import EvaluateSubmission from '../features/groups/pages/coach/EvaluateSubmission';
+import UnitActivities from '../features/groups/pages/member/UnitActivities';
+import UnitActivityDetail from '../features/groups/pages/member/UnitActivityDetail';
+import UnitLeaderboard from '../features/groups/pages/member/UnitLeaderboard';
+import UnitAnnouncements from '../features/groups/pages/member/UnitAnnouncements';
+import UnitProgress from '../features/groups/pages/member/UnitProgress';
 
 // The member and coach paths have the same steps: invite code, profile, ready, tour.
 function invitePathRoutes(pathId, invitePage, profilePage, readyPage) {
@@ -211,18 +222,54 @@ export const router = createBrowserRouter([
                   { path: 'groups/join', element: <ComingSoonPage title="Join with code" /> },
                   // "New activity" wizard. Outside GroupLayout so it has no banner or tabs.
                   { path: 'groups/:groupId/activities/new', element: <CreateActivity /> },
+                  // A Coach grading one submission. Also outside GroupLayout (full-width page, own breadcrumb).
+                  { path: 'groups/:groupId/review/:submissionId', element: <EvaluateSubmission /> },
                   // One group's dashboard: GroupLayout shows the banner and tabs, each tab is its own page.
                   {
                     path: 'groups/:groupId',
                     element: <GroupLayout />,
                     children: [
-                      // Host: Overview dashboard. Member: the group's Activities (GroupHome picks).
+                      // First tab: a different page for each role (GroupHome picks).
                       { index: true, element: <GroupHome />, handle: { crumb: 'Overview' } },
                       { path: 'members', element: <MembersAndHosts />, handle: { crumb: 'Members & hosts' } },
-                      { path: 'units', element: <GroupUnits />, handle: { crumb: 'Units' } },
+                      // RoleSwitch shows Co-Hosts and Coaches their own page (only their assigned Units).
+                      {
+                        path: 'units',
+                        element: <RoleSwitch host={<GroupUnits />} cohost={<CoHostUnits />} />,
+                        handle: { crumb: 'Units' },
+                      },
                       { path: 'units/:unitId', element: <UnitDetail />, handle: { crumb: 'Units' } },
-                      { path: 'activities', element: <GroupActivities />, handle: { crumb: 'Activities' } },
-                      { path: 'announcements', element: <GroupAnnouncements />, handle: { crumb: 'Announcements' } },
+                      {
+                        path: 'activities',
+                        element: (
+                          <RoleSwitch
+                            host={<GroupActivities />}
+                            cohost={<CoHostActivities />}
+                            coach={<CoachActivities />}
+                            unitMember={<UnitActivities />}
+                          />
+                        ),
+                        handle: { crumb: 'Activities' },
+                      },
+                      // Private group Member: one activity (UnitActivityDetail sets "Activities / <title>").
+                      {
+                        path: 'activities/:activityId',
+                        element: <UnitActivityDetail />,
+                        handle: { crumb: 'Activities' },
+                      },
+                      {
+                        path: 'announcements',
+                        element: (
+                          <RoleSwitch
+                            host={<GroupAnnouncements />}
+                            cohost={<CoHostAnnouncements />}
+                            unitMember={<UnitAnnouncements />}
+                          />
+                        ),
+                        handle: { crumb: 'Announcements' },
+                      },
+                      { path: 'leaderboard', element: <UnitLeaderboard />, handle: { crumb: 'Leaderboard' } },
+                      { path: 'progress', element: <UnitProgress />, handle: { crumb: 'My progress' } },
                       { path: 'analytics', element: <GroupAnalytics />, handle: { crumb: 'Analytics' } },
                       { path: 'settings', element: <GroupSettings />, handle: { crumb: 'Settings / Group profile' } },
                       // Member tabs.
