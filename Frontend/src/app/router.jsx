@@ -82,6 +82,12 @@ import PublicHostAccessSettings from '../features/groups/pages/public-host/Publi
 import PublicCoachActivities from '../features/groups/pages/public-coach/PublicCoachActivities';
 import PublicCoachMembers from '../features/groups/pages/public-coach/PublicCoachMembers';
 import PublicActivityEditor from '../features/groups/pages/public-coach/PublicActivityEditor';
+import SettingsLayout from '../features/settings/components/SettingsLayout';
+import ProfileSettings from '../features/settings/pages/ProfileSettings';
+import RoleSettings from '../features/settings/pages/RoleSettings';
+import AccountSettings from '../features/settings/pages/AccountSettings';
+import GroupAccessSettings from '../features/settings/pages/GroupAccessSettings';
+import NotificationSettings from '../features/settings/pages/NotificationSettings';
 
 // The member and coach paths have the same steps: invite code, profile, ready, tour.
 function invitePathRoutes(pathId, invitePage, profilePage, readyPage) {
@@ -362,7 +368,18 @@ export const router = createBrowserRouter([
                   { path: 'library', element: <ComingSoonPage title="Library" /> },
                   { path: 'rehearsal', element: <ComingSoonPage title="Real Time Rehearsal" /> },
                   { path: 'analytics', element: <ComingSoonPage title="Analytics" /> },
-                  { path: 'settings', element: <ComingSoonPage title="Settings" /> },
+                  // Account settings: SettingsLayout shows the title, menu and account summary; each section is its own page.
+                  {
+                    path: 'settings',
+                    element: <SettingsLayout />,
+                    children: [
+                      { index: true, element: <ProfileSettings /> },
+                      { path: 'roles', element: <RoleSettings /> },
+                      { path: 'account', element: <AccountSettings /> },
+                      { path: 'groups', element: <GroupAccessSettings /> },
+                      { path: 'notifications', element: <NotificationSettings /> },
+                    ],
+                  },
                   { path: 'notifications', element: <ComingSoonPage title="Notifications" /> },
                 ],
               },
