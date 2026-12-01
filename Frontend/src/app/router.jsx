@@ -231,11 +231,11 @@ export const router = createBrowserRouter([
           {
             element: <RequireOnboarded />,
             children: [
-              { path: 'home', element: <HomePage /> },
-              // FRONTEND ONLY: pages with the sidebar. Sample data, no backend yet.
+              // Pages with the sidebar.
               {
                 element: <AppLayout />,
                 children: [
+                  { path: 'home', element: <HomePage /> },
                   { path: 'groups', element: <GroupsPage /> },
                   { path: 'groups/new', element: <ComingSoonPage title="Create group" /> },
                   { path: 'groups/join', element: <ComingSoonPage title="Join with code" /> },
