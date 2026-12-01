@@ -1,14 +1,17 @@
 // FRONTEND ONLY: no backend yet.
 // SAMPLE_GROUPS is placeholder data so the screen can be built and reviewed.
 // Replace it with the user's groups from the backend when the API is ready.
+// /groups/join opens this page with the "Join a group" pop-up on top (an invite link can add ?code=).
 
 import { useState } from 'react';
 import { KeyRound, Plus, Search } from 'lucide-react';
 import Alert from '../../../components/ui/Alert';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import Button from '../../../components/ui/Button';
 import { useAuth } from '../../../hooks/useAuth';
 import GroupCard from '../components/GroupCard';
 import GroupFilterTabs from '../components/GroupFilterTabs';
+import JoinGroupModal from '../components/JoinGroupModal';
 
 // Roles are per group. "Hosting" = Primary Host or Co-Host. "Joined" = Coach or Member.
 const HOSTING_ROLES = ['Primary Host', 'Co-Host'];
@@ -97,19 +100,19 @@ function isHosting(group) {
 /** True when the group passes the selected filter and the search text. */
 function matches(group, filter, query) {
     const passesFilter =
-        filter === 'all' ||
-        (filter === 'hosting' && isHosting(group)) ||
-        (filter === 'joined' && !isHosting(group));
+        filter === 'all' || (filter === 'hosting' && isHosting(group)) || (filter === 'joined' && !isHosting(group));
 
     return passesFilter && group.name.toLowerCase().includes(query.trim().toLowerCase());
 }
 
 /**
  * Groups list: search, All / Hosting / Joined filter, and one card per group.
- * Only verified Hosts see "Create group".
+ * Only verified Hosts see "Create group". `joining` (the /groups/join route) opens the join pop-up.
  */
-export default function GroupsPage() {
+export default function GroupsPage({ joining = false }) {
     const { user } = useAuth();
+    const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState('all');
 
@@ -184,6 +187,12 @@ export default function GroupsPage() {
             <p className="mt-6 text-sm text-muted">
                 Can’t find a group? Ask its Host for an invite code, then use Join with code.
             </p>
+
+            <JoinGroupModal
+                open={joining}
+                onClose={() => navigate('/groups')}
+                initialCode={searchParams.get('code') ?? ''}
+            />
         </section>
     );
 }

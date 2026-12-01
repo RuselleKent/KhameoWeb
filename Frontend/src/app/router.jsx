@@ -43,10 +43,24 @@ import HostProfilePage from '../features/onboarding/pages/host/ProfilePage';
 import HostReadyPage from '../features/onboarding/pages/host/ReadyPage';
 import HomePage from '../features/home/pages/HomePage';
 import LibraryPage from '../features/library/pages/LibraryPage';
+import RehearsalHome from '../features/rehearsal/pages/RehearsalHome';
+import JoinRehearsal from '../features/rehearsal/pages/JoinRehearsal';
+import NewRehearsal from '../features/rehearsal/pages/NewRehearsal';
+import RehearsalHistory from '../features/rehearsal/pages/RehearsalHistory';
+import RehearsalLobby from '../features/rehearsal/pages/RehearsalLobby';
+import MicTest from '../features/rehearsal/pages/MicTest';
+import SetupLayout from '../features/rehearsal/setup/SetupLayout';
+import BasicsStep from '../features/rehearsal/setup/steps/BasicsStep';
+import CriteriaSetupStep from '../features/rehearsal/setup/steps/CriteriaSetupStep';
+import DeliveryStep from '../features/rehearsal/setup/steps/DeliveryStep';
+import ContentStep from '../features/rehearsal/setup/steps/ContentStep';
+import ReviewStep from '../features/rehearsal/setup/steps/ReviewStep';
+import MicCheckPage from '../features/rehearsal/setup/MicCheckPage';
 import AppLayout from '../components/layout/AppLayout';
 import ComingSoonPage from '../components/layout/ComingSoonPage';
 import GroupsPage from '../features/groups/pages/GroupsPage';
 import GroupLayout from '../features/groups/components/GroupLayout';
+import CreateGroupBasics from '../features/groups/pages/create/CreateGroupBasics';
 import GroupHome from '../features/groups/pages/dashboard/GroupHome';
 import MembersAndHosts from '../features/groups/pages/dashboard/MembersAndHosts';
 import GroupUnits from '../features/groups/pages/dashboard/GroupUnits';
@@ -83,6 +97,10 @@ import PublicHostAccessSettings from '../features/groups/pages/public-host/Publi
 import PublicCoachActivities from '../features/groups/pages/public-coach/PublicCoachActivities';
 import PublicCoachMembers from '../features/groups/pages/public-coach/PublicCoachMembers';
 import PublicActivityEditor from '../features/groups/pages/public-coach/PublicActivityEditor';
+import PrivateWelcomeScreen from '../features/groups/pages/private-host/PrivateWelcomeScreen';
+import PrivateAccessSettings from '../features/groups/pages/private-host/PrivateAccessSettings';
+import PrivateDangerZone from '../features/groups/pages/private-host/PrivateDangerZone';
+import PrivateHistory from '../features/groups/pages/private-host/PrivateHistory';
 import SettingsLayout from '../features/settings/components/SettingsLayout';
 import ProfileSettings from '../features/settings/pages/ProfileSettings';
 import RoleSettings from '../features/settings/pages/RoleSettings';
@@ -238,8 +256,11 @@ export const router = createBrowserRouter([
                 children: [
                   { path: 'home', element: <HomePage /> },
                   { path: 'groups', element: <GroupsPage /> },
-                  { path: 'groups/new', element: <ComingSoonPage title="Create group" /> },
-                  { path: 'groups/join', element: <ComingSoonPage title="Join with code" /> },
+                  // "Create group" step 1. Steps 2–5 aren't built yet; step 2 is a placeholder for now.
+                  { path: 'groups/new', element: <CreateGroupBasics /> },
+                  { path: 'groups/new/access', element: <ComingSoonPage title="Create group · Type and access" /> },
+                  // The Groups page with the "Join a group" pop-up open (invite links can add ?code=).
+                  { path: 'groups/join', element: <GroupsPage joining /> },
                   // "New activity" wizard. Outside GroupLayout so it has no banner or tabs.
                   { path: 'groups/:groupId/activities/new', element: <CreateActivity /> },
                   // A Coach grading one submission. Also outside GroupLayout (full-width page, own breadcrumb).
@@ -344,17 +365,21 @@ export const router = createBrowserRouter([
                         element: <RoleSwitch host={<GroupSettings />} publicHost={<PublicHostSettings />} />,
                         handle: { crumb: 'Settings / Group profile' },
                       },
-                      // Public group Primary Host: the other Settings pages (Group profile is `settings` above).
+                      // The other Settings pages (Group profile is `settings` above): the private group's
+                      // Primary Host (`host`) and the public group's Primary Host each get their own.
                       {
                         path: 'settings/welcome',
-                        element: <PublicHostWelcomeScreen />,
+                        element: <RoleSwitch host={<PrivateWelcomeScreen />} publicHost={<PublicHostWelcomeScreen />} />,
                         handle: { crumb: 'Settings / Welcome screen' },
                       },
                       {
                         path: 'settings/access',
-                        element: <PublicHostAccessSettings />,
-                        handle: { crumb: 'Settings / Access & activity' },
+                        element: <RoleSwitch host={<PrivateAccessSettings />} publicHost={<PublicHostAccessSettings />} />,
+                        handle: { crumb: 'Settings / Access' },
                       },
+                      // Private group Primary Host: Danger zone and All history.
+                      { path: 'settings/danger', element: <PrivateDangerZone />, handle: { crumb: 'Settings / Danger zone' } },
+                      { path: 'settings/history', element: <PrivateHistory />, handle: { crumb: 'Settings / All history' } },
                       // Public group tabs (everyone in a public group shares the Feed).
                       { path: 'feed', element: <GroupFeed />, handle: { crumb: 'Feed' } },
                       { path: 'submissions', element: <MySubmissions />, handle: { crumb: 'My submissions' } },
@@ -371,7 +396,29 @@ export const router = createBrowserRouter([
                   // (?tab=transcript, listen or compare picks the part to open).
                   { path: 'library/archived', element: <ComingSoonPage title="Archived sessions" /> },
                   { path: 'library/:sessionId', element: <ComingSoonPage title="Session report" /> },
-                  { path: 'rehearsal', element: <ComingSoonPage title="Real Time Rehearsal" /> },
+                  // Live Rehearsal: home, join with a code, new session, history, and one session's lobby and mic test.
+                  { path: 'rehearsal', element: <RehearsalHome /> },
+                  { path: 'rehearsal/join', element: <JoinRehearsal /> },
+                  { path: 'rehearsal/new', element: <NewRehearsal /> },
+                  { path: 'rehearsal/history', element: <RehearsalHistory /> },
+                  { path: 'rehearsal/:sessionId/lobby', element: <RehearsalLobby /> },
+                  { path: 'rehearsal/:sessionId/mic-test', element: <MicTest /> },
+                  // New rehearsal → Start from scratch (or ?template=): five steps, each its own page,
+                  // then the microphone test for that session.
+                  {
+                    path: 'rehearsal/new/setup',
+                    element: <SetupLayout />,
+                    children: [
+                      { index: true, element: <BasicsStep /> },
+                      { path: 'criteria', element: <CriteriaSetupStep /> },
+                      { path: 'delivery', element: <DeliveryStep /> },
+                      { path: 'content', element: <ContentStep /> },
+                      { path: 'review', element: <ReviewStep /> },
+                    ],
+                  },
+                  { path: 'rehearsal/:sessionId/start', element: <MicCheckPage /> },
+                  // FRONTEND ONLY: not built yet. The rehearsal room (recording).
+                  { path: 'rehearsal/:sessionId/live', element: <ComingSoonPage title="Rehearsal room" /> },
                   { path: 'analytics', element: <ComingSoonPage title="Analytics" /> },
                   // Account settings: SettingsLayout shows the title, menu and account summary; each section is its own page.
                   {
@@ -404,9 +451,9 @@ export const router = createBrowserRouter([
                         element: <RequireNotSubmitted />,
                         children: [
                           { index: true, element: <HostTypePage /> },
-                          { path: 'community-proof', element: <CommunityProofPage /> },
                           { path: 'school-email', element: <SchoolEmailPage /> },
                           { path: 'role-proof', element: <RoleProofPage /> },
+                          { path: 'community-proof', element: <CommunityProofPage /> },
                         ],
                       },
                     ],

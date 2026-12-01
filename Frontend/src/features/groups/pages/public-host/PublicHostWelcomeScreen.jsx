@@ -2,6 +2,7 @@
 // (/groups/:groupId/settings/welcome). Sample data is at the bottom. "Save" only keeps the changes on this screen.
 // BACKEND: load the welcome screen into SAMPLE_WELCOME's shape and save the same shape
 // (`rules` is the ordered list of rule texts; the `id`s are only for this screen).
+// The private group's Welcome screen reuses this editor with its own menu, data and saving (props below).
 
 import { useState } from 'react';
 import { GripVertical, Plus, X } from 'lucide-react';
@@ -22,12 +23,26 @@ const LIMITS = { title: 60, message: 600, rule: 120, rules: 10 };
 const fieldClass =
     'w-full rounded-xl border border-divider bg-white px-3 py-2.5 text-sm text-ink outline-none focus:border-brand';
 
-/** The screen new members see once before entering: title, message, group rules and an "I agree" step. */
-export default function PublicHostWelcomeScreen() {
+/**
+ * The screen new members see once before entering: title, message, group rules and an "I agree" step.
+ * Optional props (used by the private group's page):
+ * - `nav`        the settings menu to show (default: the public group's menu)
+ * - `initial`    the saved welcome screen to start from (default: the sample below)
+ * - `savedLabel` "Last saved …" text
+ * - `onSave(welcome)` saves to the backend; resolves when saved (default: keeps the changes on this screen)
+ */
+export default function PublicHostWelcomeScreen({
+    nav,
+    initial = SAMPLE_WELCOME,
+    savedLabel = SAMPLE_LAST_SAVED,
+    onSave,
+}) {
     const { group } = useOutletContext();
-    const [saved, setSaved] = useState(SAMPLE_WELCOME);
-    const [form, setForm] = useState(SAMPLE_WELCOME);
-    const [lastSaved, setLastSaved] = useState(SAMPLE_LAST_SAVED);
+    const [saved, setSaved] = useState(initial);
+    const [form, setForm] = useState(initial);
+    const [lastSaved, setLastSaved] = useState(savedLabel);
+    const [saving, setSaving] = useState(false);
+    const [saveFailed, setSaveFailed] = useState(false);
     const [dragIndex, setDragIndex] = useState(null);
     const [previewOpen, setPreviewOpen] = useState(false);
 
@@ -57,18 +72,29 @@ export default function PublicHostWelcomeScreen() {
         });
     }
 
-    // FRONTEND ONLY: keeps the changes on this screen. Empty rules are dropped.
-    // BACKEND: send the welcome screen, then use the saved one it returns.
-    function save() {
+    // Empty rules are dropped. Without `onSave` the changes stay on this screen only.
+    async function save() {
         const cleaned = { ...form, rules: form.rules.filter((rule) => rule.text.trim()) };
+        setSaveFailed(false);
+        if (onSave) {
+            setSaving(true);
+            try {
+                await onSave(cleaned);
+            } catch {
+                setSaveFailed(true);
+                setSaving(false);
+                return;
+            }
+            setSaving(false);
+        }
         setForm(cleaned);
         setSaved(cleaned);
         setLastSaved('Saved just now');
     }
 
     return (
-        <div className="grid grid-cols-[220px_1fr_340px] items-start gap-4">
-            <SettingsNav sections={PUBLIC_HOST_SETTINGS} />
+        <div className="grid grid-cols-[260px_1fr_340px] items-start gap-4">
+            {nav ?? <SettingsNav sections={PUBLIC_HOST_SETTINGS} />}
 
             <Panel
                 title="Welcome screen"
@@ -197,13 +223,21 @@ export default function PublicHostWelcomeScreen() {
                 />
 
                 <div className="mt-6 flex flex-wrap items-center gap-2">
-                    <Button size="sm" disabled={!changed || titleMissing} onClick={save}>
+                    <Button
+                        size="sm"
+                        disabled={!changed || titleMissing}
+                        loading={saving}
+                        loadingText="Saving…"
+                        onClick={save}
+                    >
                         Save welcome screen
                     </Button>
                     <Button variant="neutral" size="sm" onClick={() => setPreviewOpen(true)}>
                         Preview as new member
                     </Button>
-                    <span className="ml-auto text-xs text-muted">{changed ? 'Unsaved changes' : lastSaved}</span>
+                    <span className={cn('ml-auto text-xs', saveFailed ? 'text-danger' : 'text-muted')}>
+                        {saveFailed ? 'Couldn’t save. Try again.' : changed ? 'Unsaved changes' : lastSaved}
+                    </span>
                 </div>
             </Panel>
 
