@@ -42,6 +42,7 @@ import HostSubmittedPage from '../features/onboarding/pages/host/SubmittedPage';
 import HostProfilePage from '../features/onboarding/pages/host/ProfilePage';
 import HostReadyPage from '../features/onboarding/pages/host/ReadyPage';
 import HomePage from '../features/home/pages/HomePage';
+import LibraryPage from '../features/library/pages/LibraryPage';
 import AppLayout from '../components/layout/AppLayout';
 import ComingSoonPage from '../components/layout/ComingSoonPage';
 import GroupsPage from '../features/groups/pages/GroupsPage';
@@ -365,7 +366,11 @@ export const router = createBrowserRouter([
                     ],
                   },
                   { path: 'practice', element: <ComingSoonPage title="Solo Practice" /> },
-                  { path: 'library', element: <ComingSoonPage title="Library" /> },
+                  { path: 'library', element: <LibraryPage /> },
+                  // FRONTEND ONLY: not built yet. Archived sessions, and one session's report
+                  // (?tab=transcript, listen or compare picks the part to open).
+                  { path: 'library/archived', element: <ComingSoonPage title="Archived sessions" /> },
+                  { path: 'library/:sessionId', element: <ComingSoonPage title="Session report" /> },
                   { path: 'rehearsal', element: <ComingSoonPage title="Real Time Rehearsal" /> },
                   { path: 'analytics', element: <ComingSoonPage title="Analytics" /> },
                   // Account settings: SettingsLayout shows the title, menu and account summary; each section is its own page.
@@ -399,9 +404,9 @@ export const router = createBrowserRouter([
                         element: <RequireNotSubmitted />,
                         children: [
                           { index: true, element: <HostTypePage /> },
+                          { path: 'community-proof', element: <CommunityProofPage /> },
                           { path: 'school-email', element: <SchoolEmailPage /> },
                           { path: 'role-proof', element: <RoleProofPage /> },
-                          { path: 'community-proof', element: <CommunityProofPage /> },
                         ],
                       },
                     ],
