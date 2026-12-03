@@ -1,0 +1,70 @@
+// FRONTEND ONLY: no backend yet (uploads and AI questions in setup.api.js answer from sample data).
+// Solo Practice setup step 4 (/practice/new/setup/content):
+// - Visual outlines and Memorized script: first the upload screen (drop area and what happens next).
+//   Once a file is in, the file bar sits on top and the section editor uses the full width below it.
+//   "Change file" asks first, then clears the file and its sections and goes back to the upload screen.
+// - Practice question: a topic, AI-written questions and your own.
+
+import { useOutletContext } from 'react-router-dom';
+import QuestionsEditor from '../content/QuestionsEditor';
+import SectionEditor from '../content/SectionEditor';
+import UploadedFile from '../content/UploadedFile';
+import UploadPanel from '../content/UploadPanel';
+import { currentFile, emptyRemoved, uploadKind } from '../setupDraft';
+
+export default function ContentStep() {
+    const { draft, change } = useOutletContext();
+    const { content } = draft;
+
+    function setContent(update) {
+        change({ content: { ...content, ...update } });
+    }
+
+    if (draft.delivery.method === 'practice') {
+        return <QuestionsEditor draft={draft} setContent={setContent} />;
+    }
+
+    const kind = uploadKind(draft);
+    // A file uploaded for the other goal (before switching on step 3) doesn't count here.
+    const file = currentFile(draft);
+
+    if (!file) {
+        return (
+            <UploadPanel
+                kind={kind}
+                onUploaded={(result) =>
+                    setContent({
+                        file: result.file,
+                        slides: toLookup(result.slides),
+                        sections: result.sections,
+                        removed: emptyRemoved(),
+                    })
+                }
+            />
+        );
+    }
+
+    return (
+        <div className="space-y-4">
+            <UploadedFile
+                file={file}
+                onChange={() => setContent({ file: null, slides: {}, sections: [], removed: emptyRemoved() })}
+            />
+            <SectionEditor
+                // A new upload starts the editor (and its undo history) again.
+                key={file.id}
+                kind={kind === 'slides' ? 'slides' : 'points'}
+                sections={content.sections}
+                slides={content.slides}
+                // Drafts saved before the Removed tab existed have no `removed` yet.
+                removed={content.removed ?? emptyRemoved()}
+                onChange={({ sections, removed }) => setContent({ sections, removed })}
+            />
+        </div>
+    );
+}
+
+/** [{ id, … }] → { [id]: { id, … } } (scripts have no slides). */
+function toLookup(list = []) {
+    return Object.fromEntries(list.map((item) => [item.id, item]));
+}

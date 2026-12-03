@@ -43,6 +43,12 @@ import HostProfilePage from '../features/onboarding/pages/host/ProfilePage';
 import HostReadyPage from '../features/onboarding/pages/host/ReadyPage';
 import HomePage from '../features/home/pages/HomePage';
 import LibraryPage from '../features/library/pages/LibraryPage';
+import PracticeHome from '../features/practice/pages/PracticeHome';
+import PracticeSetupLayout from '../features/practice/setup/SetupLayout';
+import PracticeBasicsStep from '../features/practice/setup/steps/BasicsStep';
+import PracticeContentStep from '../features/practice/setup/steps/ContentStep';
+import PracticeCriteriaStep from '../features/practice/setup/steps/CriteriaStep';
+import PracticeReviewStep from '../features/practice/setup/steps/ReviewStep';
 import RehearsalHome from '../features/rehearsal/pages/RehearsalHome';
 import JoinRehearsal from '../features/rehearsal/pages/JoinRehearsal';
 import NewRehearsal from '../features/rehearsal/pages/NewRehearsal';
@@ -390,7 +396,30 @@ export const router = createBrowserRouter([
                       },
                     ],
                   },
-                  { path: 'practice', element: <ComingSoonPage title="Solo Practice" /> },
+                  // Solo Practice home; /practice/templates opens it with the Template Library side panel.
+                  { path: 'practice', element: <PracticeHome /> },
+                  { path: 'practice/templates', element: <PracticeHome templatesOpen /> },
+                  // New session (?template= starts from a template, ?draft= resumes a saved setup): five steps,
+                  // each its own page. Delivery is the same screen as Live Rehearsal's setup.
+                  {
+                    path: 'practice/new/setup',
+                    element: <PracticeSetupLayout />,
+                    children: [
+                      { index: true, element: <PracticeBasicsStep /> },
+                      { path: 'criteria', element: <PracticeCriteriaStep /> },
+                      { path: 'delivery', element: <DeliveryStep /> },
+                      { path: 'content', element: <PracticeContentStep /> },
+                      { path: 'review', element: <PracticeReviewStep /> },
+                    ],
+                  },
+                  // FRONTEND ONLY: not built yet. The microphone test after "Start now", new and edited templates,
+                  // the full history, comparing two attempts, and one session's report.
+                  { path: 'practice/:sessionId/mic-check', element: <ComingSoonPage title="Microphone test" /> },
+                  { path: 'practice/templates/new', element: <ComingSoonPage title="New template" /> },
+                  { path: 'practice/templates/:templateId/edit', element: <ComingSoonPage title="Edit template" /> },
+                  { path: 'practice/history', element: <ComingSoonPage title="Practice history" /> },
+                  { path: 'practice/compare', element: <ComingSoonPage title="Compare attempts" /> },
+                  { path: 'practice/:sessionId/report', element: <ComingSoonPage title="Session report" /> },
                   { path: 'library', element: <LibraryPage /> },
                   // FRONTEND ONLY: not built yet. Archived sessions, and one session's report
                   // (?tab=transcript, listen or compare picks the part to open).

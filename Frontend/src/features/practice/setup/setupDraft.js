@@ -1,0 +1,230 @@
+// FRONTEND ONLY: no backend yet. The Solo Practice "Set up your session" answers, kept in sessionStorage
+// between the five steps (and a refresh) until "Start now" or "Schedule session" sends them with
+// createPracticeSession() in setup.api.js.
+
+import { DEFAULT_PILLARS, factorTotal } from '../../groups/pages/activity/activitySetup';
+
+const STORAGE_KEY = 'khameo.practiceDraft';
+
+/**
+ * Solo Practice scores only the four pillars (no hand-graded custom criteria: there's no evaluator),
+ * so the default weights add up to 100 on their own. The factors are the same as group activities.
+ */
+const SOLO_WEIGHTS = { content: 30, delivery: 25, structure: 30, engagement: 15 };
+export const SOLO_DEFAULT_PILLARS = DEFAULT_PILLARS.map((pillar) => ({ ...pillar, weight: SOLO_WEIGHTS[pillar.id] }));
+
+/** Estimated time duration: an estimate for planning, not a hard limit. Custom goes up to 90 minutes. */
+export const DURATION_PRESETS = [
+    { minutes: 15, label: 'Up to 15 min' },
+    { minutes: 30, label: '30 min' },
+    { minutes: 60, label: '60 min' },
+];
+export const MAX_DURATION = 90;
+
+export const MAX_QUESTIONS = 10;
+export const AI_TRIES = 3;
+
+export const REMIND_OPTIONS = ['10 minutes before', '30 minutes before', '1 hour before', '1 day before'];
+
+/** The five steps. `path` is under /practice/new/setup; `next` is the hint beside Continue. */
+export const SETUP_STEPS = [
+    { path: '', label: 'Basics', next: 'Set your evaluation criteria' },
+    { path: 'criteria', label: 'Criteria', next: 'Select delivery type' },
+    { path: 'delivery', label: 'Delivery', next: 'Prepare your content' },
+    { path: 'content', label: 'Content', next: 'Review your setup' },
+    { path: 'review', label: 'Review', next: 'Test your microphone' },
+];
+
+export const stepUrl = (index) => `/practice/new/setup${SETUP_STEPS[index].path ? `/${SETUP_STEPS[index].path}` : ''}`;
+
+/**
+ * sections: [{ section, index }] (the whole section and where it was);
+ * slides: [{ slideId, sectionId }] (the slide and the section it came from).
+ */
+export function emptyRemoved() {
+    return { sections: [], slides: [] };
+}
+
+export function emptyContent() {
+    return {
+        // { id, name, kind: 'slides' | 'script', slides?, words? } once uploaded.
+        file: null,
+        // Every slide from the upload by id: { id, number, title }. Sections list the ones they keep, in order.
+        slides: {},
+        // [{ id, title, slideIds: [slideId], script, points: [{ id, text }] }]
+        // Visual outlines use slideIds; Memorized script uses script (exact words) and points (cues).
+        sections: [],
+        // What you removed in the section editor, so you can bring it back from the Removed tab.
+        removed: emptyRemoved(),
+        // Practice question.
+        topic: '',
+        description: '',
+        questions: [], // [{ id, text, ai }]
+        aiTriesLeft: AI_TRIES,
+    };
+}
+
+export function emptyDraft() {
+    return {
+        title: '',
+        duration: 15,
+        customDuration: false,
+        // [{ id, name, audiences: [{ id, name, selected }] }], loaded from getPracticeRoles() on step 1.
+        roles: null,
+        roleId: null,
+        pillars: structuredClone(SOLO_DEFAULT_PILLARS),
+        // Where the weights came from: the default, one of your criteria templates, or your own changes.
+        // basedOn is the template (or "Default") you changed, shown as "Custom · from …".
+        criteria: { source: 'default', templateId: null, name: 'Default', basedOn: null },
+        delivery: { method: 'guided', goal: 'visual' },
+        content: emptyContent(),
+    };
+}
+
+export function loadDraft() {
+    try {
+        const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
+        return saved ? { ...emptyDraft(), ...saved } : null;
+    } catch {
+        return null;
+    }
+}
+
+export function saveDraft(draft) {
+    try {
+        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+    } catch {
+        // Storage full or blocked: the draft then only lasts until the page closes.
+    }
+}
+
+export function clearDraft() {
+    try {
+        sessionStorage.removeItem(STORAGE_KEY);
+    } catch {
+        // Nothing to clear.
+    }
+}
+
+/** The role picked on step 1, or undefined while the roles load. */
+export function selectedRole(draft) {
+    return draft.roles?.find((role) => role.id === draft.roleId);
+}
+
+export function selectedAudiences(draft) {
+    return selectedRole(draft)?.audiences.filter((audience) => audience.selected) ?? [];
+}
+
+/** Which upload the delivery needs: slides for visual outlines, a script for memorizing. */
+export function uploadKind(draft) {
+    return draft.delivery.goal === 'script' ? 'script' : 'slides';
+}
+
+/** The uploaded file, or null when there's none yet (or it was for the other goal). */
+export function currentFile(draft) {
+    const { file } = draft.content;
+    return file && file.kind === uploadKind(draft) ? file : null;
+}
+
+/** "Up to 15 min", "30 min", or "45 min (custom)". */
+export function durationLabel(draft) {
+    const preset = DURATION_PRESETS.find((item) => item.minutes === draft.duration);
+    return !draft.customDuration && preset ? preset.label : `${draft.duration} min (custom)`;
+}
+
+/** Why "Continue" is blocked on a step, or null when it's fine. The backend checks again (422). */
+export function stepProblem(index, draft) {
+    if (index === 0) {
+        if (!draft.title.trim()) return 'Add a presentation title to continue.';
+        if (!Number.isInteger(draft.duration) || draft.duration < 1 || draft.duration > MAX_DURATION) {
+            return `Set an estimated duration between 1 and ${MAX_DURATION} minutes.`;
+        }
+        if (!selectedRole(draft)) return 'Pick one of your roles to continue.';
+        if (selectedAudiences(draft).length === 0) return 'Pick at least one target audience to continue.';
+    }
+    if (index === 1) {
+        if (pillarTotal(draft.pillars) !== 100) return 'The four pillars must add up to 100%.';
+        const uneven = draft.pillars.find((pillar) => factorTotal(pillar) !== 100);
+        if (uneven) return `${uneven.name} factors must add up to 100%.`;
+    }
+    if (index === 3) {
+        const { content } = draft;
+        if (draft.delivery.method === 'practice') {
+            if (content.questions.length === 0) return 'Add at least one question to continue.';
+            const empty = content.questions.some((question) => !question.text.trim());
+            if (empty) return 'Fill in or remove empty questions.';
+            return null;
+        }
+        if (!currentFile(draft)) return 'Upload your material to continue.';
+        if (content.sections.length === 0) return 'Keep at least one section to continue.';
+        if (content.sections.some((section) => !section.title.trim())) return 'Give every section a name.';
+        if (uploadKind(draft) === 'slides' && content.sections.some((section) => section.slideIds.length === 0)) {
+            return 'Every section needs at least one slide. Move slides in, or remove the empty section.';
+        }
+        if (uploadKind(draft) === 'script' && content.sections.some((section) => !section.script?.trim())) {
+            return 'Every section needs its script. Type it in, or remove the empty section.';
+        }
+    }
+    return null;
+}
+
+/** The first step that still has a problem, or -1 when everything is ready. */
+export function firstProblemStep(draft) {
+    return [0, 1, 2, 3].find((index) => stepProblem(index, draft)) ?? -1;
+}
+
+/** "Guided · Visual outlines · 5 sections" or "Practice question · 5 questions". */
+export function deliveryLabel(draft) {
+    const { delivery, content } = draft;
+    if (delivery.method === 'practice') return `Practice question · ${content.questions.length} questions`;
+    const goal = delivery.goal === 'script' ? 'Memorized script' : 'Visual outlines';
+    return `Guided · ${goal} · ${content.sections.length} sections`;
+}
+
+export function pillarTotal(pillars) {
+    return pillars.reduce((sum, pillar) => sum + pillar.weight, 0);
+}
+
+/** "Default", a template's name, or "Custom · from Default". */
+export function criteriaLabel(draft) {
+    const { source, name, basedOn } = draft.criteria;
+    if (source !== 'custom') return name;
+    return basedOn ? `Custom · from ${basedOn}` : 'Custom';
+}
+
+/** The body createPracticeSession() sends. `schedule` is null for "Do it now". */
+export function toPayload(draft, schedule) {
+    const role = selectedRole(draft);
+    const { content } = draft;
+    const guided = draft.delivery.method === 'guided';
+    return {
+        title: draft.title.trim(),
+        estimated_minutes: draft.duration,
+        role: { id: role.id, name: role.name },
+        audiences: selectedAudiences(draft).map((audience) => audience.name),
+        criteria: {
+            source: draft.criteria.source,
+            template_id: draft.criteria.source === 'template' ? draft.criteria.templateId : null,
+            pillars: draft.pillars,
+        },
+        delivery: draft.delivery,
+        content: guided
+            ? {
+                  file_id: content.file.id,
+                  // Sections in the order you'll present them; removed slides and sections are left out.
+                  // Visual outlines send slide_ids; Memorized script sends the exact script and key points.
+                  sections: content.sections.map((section) => ({
+                      title: section.title.trim(),
+                      slide_ids: section.slideIds,
+                      script: (section.script ?? '').trim(),
+                      points: section.points.map((point) => point.text.trim()).filter(Boolean),
+                  })),
+              }
+            : {
+                  topic: content.topic.trim(),
+                  description: content.description.trim(),
+                  questions: content.questions.map((question) => ({ text: question.text.trim(), ai: question.ai })),
+              },
+        schedule,
+    };
+}
