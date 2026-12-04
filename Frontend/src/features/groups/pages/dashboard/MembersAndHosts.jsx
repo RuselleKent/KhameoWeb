@@ -1,24 +1,63 @@
-// FRONTEND ONLY: Members & hosts page (/groups/:groupId/members). Copy link works; Decline only hides the row here.
-// Nothing is sent to the backend yet.
+// Members & hosts (/groups/:groupId/members): the staff invite link and staff join requests.
+// Data from getStaffInvite() in members.api.js (docs/api-groups.md section 4).
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
+import ConfirmDialog from '../../../../components/ui/ConfirmDialog';
+import { formatDay } from '../../../../lib/formatDate';
+import useLoad from '../../../settings/useLoad';
 import Panel from '../../components/Panel';
+import ReviewStaffRequestModal from '../../components/ReviewStaffRequestModal';
+import { declineJoinRequest, getStaffInvite } from '../../members.api';
 
 /** The staff invite link, staff join requests, and the two kinds of invites. */
 export default function MembersAndHosts() {
-    const { staffLink, staffCode, requests, unitCodes } = SAMPLE_MEMBERS;
-    const [pending, setPending] = useState(requests);
+    const { group } = useOutletContext();
+    const load = useCallback(() => getStaffInvite(group.id), [group.id]);
+    const { data, setData, loading, error, reload } = useLoad(load);
+
     const [copied, setCopied] = useState(false);
+    const [reviewing, setReviewing] = useState(null);
+    const [declining, setDeclining] = useState(null);
+    const [busy, setBusy] = useState(false);
+
+    if (loading) {
+        return <div role="status" aria-label="Loading" className="h-[320px] animate-pulse rounded-card bg-divider/60" />;
+    }
+
+    if (error) {
+        return (
+            <Panel className="text-center">
+                <p className="text-sm font-semibold text-ink">Couldn’t load Members & hosts.</p>
+                <Button variant="secondary" size="sm" className="mt-4" onClick={reload}>
+                    Try again
+                </Button>
+            </Panel>
+        );
+    }
+
+    /** Takes a handled request off the list. */
+    function dropRequest(request) {
+        setData((current) => ({ ...current, requests: current.requests.filter((item) => item.id !== request.id) }));
+    }
 
     async function copyLink() {
-        await navigator.clipboard?.writeText(staffLink);
+        await navigator.clipboard?.writeText(data.invite_link);
         setCopied(true);
     }
 
-    function decline(id) {
-        // FRONTEND ONLY: removes the row on this screen only.
-        setPending((current) => current.filter((request) => request.id !== id));
+    async function confirmDecline() {
+        setBusy(true);
+        try {
+            await declineJoinRequest(group.id, declining.id);
+            dropRequest(declining);
+        } catch {
+            reload();
+        } finally {
+            setBusy(false);
+            setDeclining(null);
+        }
     }
 
     return (
@@ -31,22 +70,23 @@ export default function MembersAndHosts() {
                     <div className="mt-4 flex gap-2">
                         <input
                             readOnly
-                            value={staffLink}
+                            value={data.invite_link}
                             aria-label="Primary group link"
                             className="h-10 flex-1 rounded-xl border border-divider bg-white px-3 text-sm text-ink outline-none"
                         />
-                        <Button size="sm" onClick={copyLink} className="h-10">
+                        <Button size="sm" onClick={copyLink} className="h-10" disabled={!data.invite_link_active}>
                             {copied ? 'Copied' : 'Copy link'}
                         </Button>
                     </div>
                     <p className="mt-3 flex items-center gap-2 text-xs font-semibold text-ink">
                         Code
-                        <span className="rounded-full bg-canvas px-2.5 py-0.5 text-muted">{staffCode}</span>
+                        <span className="rounded-full bg-canvas px-2.5 py-0.5 text-muted">{data.invite_code}</span>
+                        {!data.invite_link_active && <span className="font-normal text-danger">Link is turned off</span>}
                     </p>
                 </Panel>
 
                 <Panel title="Primary-group requests">
-                    {pending.length > 0 ? (
+                    {data.requests.length > 0 ? (
                         <table className="mt-3 w-full text-sm">
                             <thead>
                                 <tr className="border-b border-divider text-left text-xs text-muted">
@@ -59,20 +99,21 @@ export default function MembersAndHosts() {
                                 </tr>
                             </thead>
                             <tbody>
-                                {pending.map((request) => (
+                                {data.requests.map((request) => (
                                     <tr key={request.id} className="border-b border-divider last:border-b-0">
                                         <td className="py-3 text-ink">
                                             {request.name} · {request.email}
                                         </td>
-                                        <td className="py-3 text-ink">{request.role}</td>
-                                        <td className="py-3 text-muted">{request.sent}</td>
+                                        <td className="py-3 text-ink">Staff</td>
+                                        <td className="py-3 text-muted">{formatDay(request.sent_at)}</td>
                                         <td className="py-3">
                                             <div className="flex justify-end gap-2">
-                                                <Button variant="neutral" size="sm" onClick={() => decline(request.id)}>
+                                                <Button variant="neutral" size="sm" onClick={() => setDeclining(request)}>
                                                     Decline
                                                 </Button>
-                                                {/* FRONTEND ONLY: no review screen yet. */}
-                                                <Button size="sm">Review</Button>
+                                                <Button size="sm" onClick={() => setReviewing(request)}>
+                                                    Review
+                                                </Button>
                                             </div>
                                         </td>
                                     </tr>
@@ -92,28 +133,47 @@ export default function MembersAndHosts() {
                         <dd className="text-muted">Staff</dd>
                     </div>
                     <div className="flex justify-between gap-3 py-3">
-                        <dt className="font-semibold text-ink">Unit links · {unitCodes}</dt>
+                        <dt className="font-semibold text-ink">Unit links</dt>
                         <dd className="text-muted">Members</dd>
                     </div>
                 </dl>
+                {data.units.length > 0 && (
+                    <ul className="mb-3 flex flex-col gap-1 text-xs">
+                        {data.units.map((unit) => (
+                            <li key={unit.id} className="flex justify-between gap-3">
+                                <span className="text-ink">{unit.name}</span>
+                                <span className="text-muted tabular-nums">{unit.code}</span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
                 <Button to="../units" relative="path" variant="neutral" size="sm">
                     Go to Units
                 </Button>
             </Panel>
+
+            <ReviewStaffRequestModal
+                groupId={group.id}
+                request={reviewing}
+                units={data.units.filter((unit) => unit.status !== 'archived')}
+                onClose={() => setReviewing(null)}
+                onApproved={(request) => {
+                    dropRequest(request);
+                    setReviewing(null);
+                }}
+            />
+
+            <ConfirmDialog
+                open={Boolean(declining)}
+                title={`Decline ${declining?.name ?? ''}?`}
+                confirmLabel="Decline"
+                loading={busy}
+                loadingText="Declining…"
+                onConfirm={confirmDecline}
+                onCancel={() => setDeclining(null)}
+            >
+                They won’t join the group. They can ask again with the link.
+            </ConfirmDialog>
         </div>
     );
 }
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: placeholder data for this page. Replace with the backend later.
-// ---------------------------------------------------------------------------
-
-const SAMPLE_MEMBERS = {
-    staffLink: 'khameo.app/join/AC-2210-STAFF',
-    staffCode: 'AC-2210-STAFF',
-    unitCodes: 'AC-2210-4A, -4B, -SC',
-    requests: [
-        { id: 1, name: 'Prof. Ana Lim', email: 'ana.lim@aclc.edu.ph', role: 'Coach', sent: 'Oct 24' },
-        { id: 2, name: 'Mark Javier', email: 'mark.j@aclc.edu.ph', role: 'Co-Host', sent: 'Oct 25' },
-    ],
-};

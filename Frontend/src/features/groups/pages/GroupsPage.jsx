@@ -1,6 +1,4 @@
-// FRONTEND ONLY: no backend yet.
-// SAMPLE_GROUPS is placeholder data so the screen can be built and reviewed.
-// Replace it with the user's groups from the backend when the API is ready.
+// Groups (/groups): every group you're in, from GET /api/groups (docs/api-groups.md).
 // /groups/join opens this page with the "Join a group" pop-up on top (an invite link can add ?code=).
 
 import { useState } from 'react';
@@ -9,98 +7,16 @@ import Alert from '../../../components/ui/Alert';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import Button from '../../../components/ui/Button';
 import { useAuth } from '../../../hooks/useAuth';
+import useLoad from '../../settings/useLoad';
 import GroupCard from '../components/GroupCard';
 import GroupFilterTabs from '../components/GroupFilterTabs';
 import JoinGroupModal from '../components/JoinGroupModal';
-
-// Roles are per group. "Hosting" = Primary Host or Co-Host. "Joined" = Coach or Member.
-const HOSTING_ROLES = ['Primary Host', 'Co-Host'];
-
-// FRONTEND ONLY: placeholder groups.
-const SAMPLE_GROUPS = [
-    {
-        id: 'aclc-speech-center',
-        name: 'ACLC Speech Center',
-        visibility: 'Private',
-        role: 'Primary Host',
-        memberCount: 28,
-        summary: '3 join requests, 19 evaluations waiting',
-        icon: 'school',
-    },
-    {
-        id: 'open-mic-mondays',
-        name: 'Open Mic Mondays',
-        visibility: 'Public',
-        role: 'Member',
-        memberCount: 248,
-        summary: 'Storytelling Night due Oct 30',
-        icon: 'mic',
-    },
-    {
-        id: 'aclc-debate-society',
-        name: 'ACLC Debate Society',
-        visibility: 'Private',
-        role: 'Co-Host',
-        memberCount: 36,
-        summary: '2 join requests, Rebuttal Round opens Nov 3',
-        icon: 'school',
-    },
-    {
-        id: 'bulacan-speakers-guild',
-        name: 'Bulacan Speakers Guild',
-        visibility: 'Private',
-        role: 'Coach',
-        memberCount: 18,
-        summary: '6 recordings waiting for your feedback',
-        icon: 'default',
-    },
-    {
-        id: 'aclc-communication-arts',
-        name: 'ACLC Communication Arts',
-        visibility: 'Private',
-        role: 'Member',
-        memberCount: 28,
-        summary: 'Unit BSIT 4-A · Solution pitch due Oct 28',
-        icon: 'school',
-    },
-    {
-        id: 'sta-maria-open-mic',
-        name: 'Sta. Maria Open Mic',
-        visibility: 'Public',
-        role: 'Primary Host',
-        memberCount: 248,
-        summary: '5 join requests, Impromptu Monday ready to publish',
-        icon: 'mic',
-    },
-    {
-        id: 'bulacan-open-mic',
-        name: 'Bulacan Open Mic',
-        visibility: 'Public',
-        role: 'Co-Host',
-        memberCount: 248,
-        summary: '10 submissions ready, 1 Coach Question to publish',
-        icon: 'mic',
-    },
-    {
-        id: 'malolos-open-mic',
-        name: 'Malolos Open Mic',
-        visibility: 'Public',
-        role: 'Coach',
-        memberCount: 248,
-        summary: '4 submissions need your feedback',
-        icon: 'mic',
-    },
-];
-
-/** True when the user is this group's Primary Host or a Co-Host. */
-function isHosting(group) {
-    return HOSTING_ROLES.includes(group.role);
-}
+import { getMyGroups } from '../groups.api';
 
 /** True when the group passes the selected filter and the search text. */
 function matches(group, filter, query) {
     const passesFilter =
-        filter === 'all' || (filter === 'hosting' && isHosting(group)) || (filter === 'joined' && !isHosting(group));
+        filter === 'all' || (filter === 'hosting' && group.hosting) || (filter === 'joined' && !group.hosting);
 
     return passesFilter && group.name.toLowerCase().includes(query.trim().toLowerCase());
 }
@@ -116,12 +32,15 @@ export default function GroupsPage({ joining = false }) {
     const [query, setQuery] = useState('');
     const [filter, setFilter] = useState('all');
 
+    const groups = useLoad(getMyGroups);
+
     const isVerifiedHost = user.host_status === 'verified';
-    const visibleGroups = SAMPLE_GROUPS.filter((group) => matches(group, filter, query));
+    const all = groups.data ?? [];
+    const visibleGroups = all.filter((group) => matches(group, filter, query));
     const counts = {
-        all: SAMPLE_GROUPS.length,
-        hosting: SAMPLE_GROUPS.filter(isHosting).length,
-        joined: SAMPLE_GROUPS.filter((group) => !isHosting(group)).length,
+        all: all.length,
+        hosting: all.filter((group) => group.hosting).length,
+        joined: all.filter((group) => !group.hosting).length,
     };
 
     return (
@@ -171,10 +90,33 @@ export default function GroupsPage({ joining = false }) {
                 </Alert>
             )}
 
-            {visibleGroups.length > 0 ? (
+            {groups.loading ? (
+                <div className="mt-6 grid grid-cols-2 gap-5">
+                    {[1, 2].map((key) => (
+                        <div
+                            key={key}
+                            role="status"
+                            aria-label="Loading"
+                            className="h-[300px] animate-pulse rounded-card bg-divider/60"
+                        />
+                    ))}
+                </div>
+            ) : groups.error ? (
+                <div className="mt-6 rounded-card border border-divider bg-white px-6 py-12 text-center">
+                    <p className="text-sm font-semibold text-ink">Couldn’t load your groups.</p>
+                    <Button variant="secondary" size="sm" className="mt-4" onClick={groups.reload}>
+                        Try again
+                    </Button>
+                </div>
+            ) : all.length === 0 ? (
+                <div className="mt-6 rounded-card border border-dashed border-line bg-white px-6 py-12 text-center">
+                    <p className="text-sm font-semibold text-ink">You’re not in any groups yet</p>
+                    <p className="mt-1 text-sm text-muted">Ask a Host for an invite code, then use Join with code.</p>
+                </div>
+            ) : visibleGroups.length > 0 ? (
                 <div className="mt-6 grid grid-cols-2 gap-5">
                     {visibleGroups.map((group) => (
-                        <GroupCard key={group.id} group={group} hosting={isHosting(group)} />
+                        <GroupCard key={group.id} group={group} hosting={group.hosting} />
                     ))}
                 </div>
             ) : (

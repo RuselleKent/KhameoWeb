@@ -5,9 +5,12 @@ namespace App\Models;
 use App\Mail\PasswordResetLinkMail;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Filesystem\FilesystemAdapter;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\HasApiTokens;
@@ -75,6 +78,31 @@ class User extends Authenticatable implements MustVerifyEmail
         return $this->account_status === self::STATUS_ACTIVE;
     }
 
+    // Solo Practice sessions this user recorded (Home and Library read them)
+    public function practiceSessions(): HasMany
+    {
+        return $this->hasMany(PracticeSession::class);
+    }
+
+    // The groups this user is in, one row per group with their role there
+    public function groupMemberships(): HasMany
+    {
+        return $this->hasMany(GroupMember::class);
+    }
+
+    // The groups this user is active in, most recently joined first. Each group carries
+    // its active member count and this user's membership (myMembership), for GroupResource.
+    public function groupsWithMyRole(?int $limit = null): Collection
+    {
+        return $this->groupMemberships()
+            ->active()
+            ->with(['group' => fn ($query) => $query->withActiveMemberCount()])
+            ->latest('joined_at')
+            ->when($limit, fn ($query) => $query->limit($limit))
+            ->get()
+            ->map(fn (GroupMember $membership) => $membership->group->setRelation('myMembership', $membership));
+    }
+
     // The 6-digit code that confirms this user's email address
     public function emailVerificationCode(): HasOne
     {
@@ -90,7 +118,14 @@ class User extends Authenticatable implements MustVerifyEmail
     // Public URL of the profile photo, or null
     public function avatarUrl(): ?string
     {
-        return $this->avatar_path ? Storage::disk('public')->url($this->avatar_path) : null;
+        if (! $this->avatar_path) {
+            return null;
+        }
+
+        /** @var FilesystemAdapter $disk */
+        $disk = Storage::disk('public');
+
+        return $disk->url($this->avatar_path);
     }
 
     // Laravel's password broker calls this. The link opens the React reset page.

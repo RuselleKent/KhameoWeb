@@ -1,42 +1,109 @@
-// FRONTEND ONLY: no backend yet. Requests for joining and creating groups, in one place.
-// While USE_MOCK is true, each function answers from the sample codes at the bottom of this file.
-// BACKEND: set USE_MOCK to false once the Laravel endpoints exist. The screens don't change,
-// because each function already returns the response body in its final shape.
+// Every request the Groups pages make, in one place.
+// Built in Laravel (docs/api-groups.md): the Groups list and one group's header, for every role.
+// Join with code is built too (sections 3–5). Still mocked (USE_MOCK): create group.
 
 import api from '../../lib/api';
 
 // ---- Mock switch ---------------------------------------------------------------
+// Create group.
 export const USE_MOCK = true;
 
 const MOCK_DELAY_MS = 400;
 
+// ---- Roles ---------------------------------------------------------------------
+
+/** How each role is written on screen. */
+export const ROLE_LABELS = {
+    primary_host: 'Primary Host',
+    co_host: 'Co-Host',
+    coach: 'Coach',
+    member: 'Member',
+};
+
+/**
+ * The role view the dashboard shows (its tabs and pages), from the group's privacy and your role there.
+ * A private-group Member joined one Unit; a public-group Member takes slots in activities.
+ */
+const ROLE_VIEWS = {
+    private: { primary_host: 'host', co_host: 'cohost', coach: 'coach', member: 'unitMember' },
+    public: { primary_host: 'publicHost', co_host: 'publicCohost', coach: 'publicCoach', member: 'member' },
+};
+
+/** True when you run the group: its Primary Host or a Co-Host. */
+export function isHostingRole(role) {
+    return role === 'primary_host' || role === 'co_host';
+}
+
+/** "private" → "Private". */
+export function privacyLabel(privacy) {
+    return privacy === 'public' ? 'Public' : 'Private';
+}
+
+// ---- Your groups ---------------------------------------------------------------
+
+/**
+ * GET /api/groups → { groups: [Group] }, most recently joined first (docs/api-groups.md section 1).
+ * Resolves with cards for the Groups list: { id, name, visibility, role, hosting, memberCount, icon }.
+ */
+export async function getMyGroups() {
+    const { data } = await api.get('/api/groups');
+    return data.groups.map(toGroupCard);
+}
+
+/**
+ * GET /api/groups/{id} → Group (docs/api-groups.md section 2). 404 when you aren't in it.
+ * Resolves with what the dashboard pages read from useOutletContext():
+ * { id, name, kind, visibility, organization, memberCount, primaryHost, role }, where `role` is the role view.
+ */
+export async function getGroup(id) {
+    const { data } = await api.get(`/api/groups/${id}`);
+    return toGroupView(data);
+}
+
+function toGroupCard(group) {
+    return {
+        id: group.id,
+        name: group.name,
+        visibility: privacyLabel(group.privacy),
+        role: ROLE_LABELS[group.my_role],
+        hosting: isHostingRole(group.my_role),
+        memberCount: group.member_count,
+        icon: group.kind === 'school' ? 'school' : 'mic',
+    };
+}
+
+function toGroupView(group) {
+    return {
+        id: group.id,
+        name: group.name,
+        kind: group.kind,
+        visibility: privacyLabel(group.privacy),
+        organization: group.organization,
+        memberCount: group.member_count,
+        primaryHost: group.primary_host?.name ?? null,
+        role: ROLE_VIEWS[group.privacy]?.[group.my_role] ?? 'member',
+    };
+}
+
 // ---- Join with code ------------------------------------------------------------
 
 /**
- * GET /api/groups/lookup?code= →
- * { id, name, privacy: 'public' | 'private', member_count, primary_host, join_mode: 'open' | 'approval', logo_url, is_member }
- * 404 when no group has that code (or it expired).
+ * GET /api/groups/lookup?code= (docs/api-groups.md section 3) →
+ * { id, name, privacy, member_count, primary_host, unit: { id, name } | null, join_as: 'staff' | 'member',
+ *   join_mode: 'approval', logo_url, is_member, has_pending_request }
+ * 404 when no open group or Unit has that code.
  */
 export async function lookupGroupCode(code) {
-    if (USE_MOCK) {
-        const group = SAMPLE_CODES[code];
-        return group ? mock(group) : mockNotFound();
-    }
     const { data } = await api.get('/api/groups/lookup', { params: { code } });
     return data;
 }
 
 /**
  * POST /api/groups/join { code } →
- * { status: 'joined', group_id }      (open groups: you're a member now)
- * { status: 'requested', group_id }   (the host approves first)
+ * { status: 'requested', group_id }   (the Primary Host approves first)
+ * { status: 'member', group_id }      (you're already in the group)
  */
 export async function joinGroup(code) {
-    if (USE_MOCK) {
-        const group = SAMPLE_CODES[code];
-        if (!group) return mockNotFound();
-        return mock({ status: group.join_mode === 'open' ? 'joined' : 'requested', group_id: group.id });
-    }
     const { data } = await api.post('/api/groups/join', { code });
     return data;
 }
@@ -62,47 +129,3 @@ export async function createGroup(draft, cover) {
 function mock(value) {
     return new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), MOCK_DELAY_MS));
 }
-
-/** Rejects like axios does for a 404, so the screen handles it the same way. */
-function mockNotFound() {
-    return new Promise((_, reject) =>
-        setTimeout(() => reject(Object.assign(new Error('Not found'), { response: { status: 404 } })), MOCK_DELAY_MS),
-    );
-}
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: codes the mock knows. Try OMM-1030 (joins right away) or QCS-2201 (needs approval).
-// ---------------------------------------------------------------------------
-
-const SAMPLE_CODES = {
-    'OMM-1030': {
-        id: 'open-mic-mondays',
-        name: 'Open Mic Mondays',
-        privacy: 'public',
-        member_count: 248,
-        primary_host: 'Paolo Cruz',
-        join_mode: 'open',
-        logo_url: null,
-        is_member: false,
-    },
-    'QCS-2201': {
-        id: 'quezon-city-speakers',
-        name: 'Quezon City Speakers',
-        privacy: 'public',
-        member_count: 96,
-        primary_host: 'Ana Reyes',
-        join_mode: 'approval',
-        logo_url: null,
-        is_member: false,
-    },
-    'ACLC-4821': {
-        id: 'aclc-speech-center',
-        name: 'ACLC Speech Center',
-        privacy: 'private',
-        member_count: 28,
-        primary_host: 'Maria Santos',
-        join_mode: 'approval',
-        logo_url: null,
-        is_member: true,
-    },
-};

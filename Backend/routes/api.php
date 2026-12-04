@@ -11,6 +11,15 @@ use App\Http\Controllers\Auth\ResendLoginCodeController;
 use App\Http\Controllers\Auth\ResendVerificationCodeController;
 use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\Auth\VerifyEmailController;
+use App\Http\Controllers\GroupController;
+use App\Http\Controllers\Groups\JoinGroupController;
+use App\Http\Controllers\Groups\JoinRequestController;
+use App\Http\Controllers\Groups\StaffAssignmentController;
+use App\Http\Controllers\Groups\StaffInviteController;
+use App\Http\Controllers\Groups\UnitController;
+use App\Http\Controllers\Groups\UnitMemberController;
+use App\Http\Controllers\Groups\UnitStaffController;
+use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Onboarding\CheckUsernameController;
 use App\Http\Controllers\Onboarding\CompleteOnboardingController;
 use App\Http\Controllers\Onboarding\RemoveAvatarController;
@@ -18,6 +27,7 @@ use App\Http\Controllers\Onboarding\SaveConsentController;
 use App\Http\Controllers\Onboarding\UploadAvatarController;
 use App\Http\Controllers\PingController;
 use App\Http\Middleware\EnsureEmailIsVerified;
+use App\Http\Middleware\EnsureOnboarded;
 use Illuminate\Support\Facades\Route;
 
 // Create account: /api/register → RegisterController
@@ -52,6 +62,38 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/user/avatar', RemoveAvatarController::class);
         Route::get('/usernames/check', CheckUsernameController::class)->middleware('throttle:60,1');
         Route::patch('/user/onboarding', CompleteOnboardingController::class);
+    });
+
+    // The app itself (docs/api-home.md, docs/api-groups.md): verified email and onboarding finished.
+    // Every query here is scoped to the signed-in user, so nobody can read another user's data.
+    Route::middleware([EnsureEmailIsVerified::class, EnsureOnboarded::class])->group(function () {
+        Route::get('/home', [HomeController::class, 'index']);
+        Route::get('/home/upcoming', [HomeController::class, 'upcoming']);
+        Route::get('/home/events', [HomeController::class, 'events']);
+
+        // Groups (docs/api-groups.md)
+        Route::get('/groups', [GroupController::class, 'index']);
+        Route::get('/groups/lookup', [JoinGroupController::class, 'lookup'])->middleware('throttle:30,1');
+        Route::post('/groups/join', [JoinGroupController::class, 'join'])->middleware('throttle:10,1');
+
+        Route::prefix('/groups/{group}')->whereNumber('group')->scopeBindings()->group(function () {
+            Route::get('/', [GroupController::class, 'show']);
+
+            // Members & hosts and join requests (docs/api-groups.md sections 4–5)
+            Route::get('/staff-invite', [StaffInviteController::class, 'show']);
+            Route::post('/join-requests/{joinRequest}/approve', [JoinRequestController::class, 'approve']);
+            Route::post('/join-requests/{joinRequest}/decline', [JoinRequestController::class, 'decline']);
+
+            // Units and staff assignments (docs/api-units.md)
+            Route::get('/units', [UnitController::class, 'index']);
+            Route::post('/units', [UnitController::class, 'store']);
+            Route::get('/units/{unit}', [UnitController::class, 'show']);
+            Route::patch('/units/{unit}', [UnitController::class, 'update']);
+            Route::put('/units/{unit}/staff', [UnitStaffController::class, 'update']);
+            Route::delete('/units/{unit}/members/{member}', [UnitMemberController::class, 'destroy']);
+            Route::get('/staff', [StaffAssignmentController::class, 'index']);
+            Route::put('/staff', [StaffAssignmentController::class, 'update']);
+        });
     });
 });
 

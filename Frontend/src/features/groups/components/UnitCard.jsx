@@ -1,19 +1,20 @@
-// FRONTEND ONLY: one Unit. No backend calls.
+// One Unit card. Used by the Units page and the role views that list Units.
 
 import Pill from './Pill';
 
 /**
  * A Unit card: name, status, code, a list of label/value rows,
- * an optional top-3 box, and the buttons at the bottom.
+ * an optional top-3 box, and the buttons at the bottom. `unit.status` is the pill's text;
+ * `statusTone` its colour (a Pill tone).
  *
  * <UnitCard unit={unit} rows={[['Members', 12]]} actions={<Button>Open Unit</Button>} />
  */
-export default function UnitCard({ unit, rows, topThree, actions }) {
+export default function UnitCard({ unit, rows, topThree, actions, statusTone = 'success' }) {
     return (
         <article className="flex flex-col rounded-card border border-divider bg-white p-4">
             <div className="flex items-start justify-between gap-3">
                 <h3 className="text-lg leading-tight text-ink">{unit.name}</h3>
-                <Pill tone="success">{unit.status}</Pill>
+                <Pill tone={statusTone}>{unit.status}</Pill>
             </div>
             <p className="mt-1 text-xs text-muted">{unit.ongoing ? `Ongoing · ${unit.code}` : unit.code}</p>
 

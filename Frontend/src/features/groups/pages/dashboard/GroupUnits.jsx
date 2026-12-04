@@ -1,15 +1,34 @@
-// FRONTEND ONLY: Units page (/groups/:groupId/units). Sample data is at the bottom. No backend calls.
+// Units (/groups/:groupId/units): the group's Units from getUnits() in units.api.js (docs/api-units.md).
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Plus } from 'lucide-react';
+import { useOutletContext } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
 import { cn } from '../../../../lib/utils';
+import useLoad from '../../../settings/useLoad';
+import NewUnitModal from '../../components/NewUnitModal';
+import Panel from '../../components/Panel';
+import StaffAssignmentsModal from '../../components/StaffAssignmentsModal';
 import UnitCard from '../../components/UnitCard';
+import UnitInviteModal from '../../components/UnitInviteModal';
+import { UNIT_STATUS, namesOrDash } from '../../components/unitStatus';
+import { getUnits } from '../../units.api';
 
-/** The group's Units, each with its staff and top 3 on the latest activity. */
+const VIEWS = [
+    { id: 'current', label: 'Current units' },
+    { id: 'archived', label: 'Archived' },
+];
+
+/** The group's Units, with their staff, member count and waiting requests. */
 export default function GroupUnits() {
+    const { group } = useOutletContext();
     const [view, setView] = useState('current');
-    const units = view === 'current' ? UNITS : [];
+    const [creating, setCreating] = useState(false);
+    const [assigning, setAssigning] = useState(false);
+    const [inviting, setInviting] = useState(null);
+
+    const load = useCallback(() => getUnits(group.id, view), [group.id, view]);
+    const { data, loading, error, reload } = useLoad(load);
 
     return (
         <>
@@ -22,12 +41,11 @@ export default function GroupUnits() {
                     </p>
                 </div>
 
-                {/* FRONTEND ONLY: these screens aren't built yet. */}
                 <div className="flex gap-2">
-                    <Button variant="neutral" size="sm">
+                    <Button variant="neutral" size="sm" onClick={() => setAssigning(true)}>
                         Staff and Unit assignments
                     </Button>
-                    <Button size="sm">
+                    <Button size="sm" onClick={() => setCreating(true)}>
                         <Plus aria-hidden="true" className="size-4" />
                         New Unit
                     </Button>
@@ -35,10 +53,7 @@ export default function GroupUnits() {
             </div>
 
             <div className="mt-4 flex gap-2">
-                {[
-                    { id: 'current', label: 'Current units' },
-                    { id: 'archived', label: 'Archived' },
-                ].map((option) => (
+                {VIEWS.map((option) => (
                     <button
                         key={option.id}
                         type="button"
@@ -52,30 +67,43 @@ export default function GroupUnits() {
                         )}
                     >
                         {option.label}
+                        {option.id === 'archived' && data?.archived_count > 0 && ` · ${data.archived_count}`}
                     </button>
                 ))}
             </div>
 
-            {units.length > 0 ? (
+            {loading ? (
                 <div className="mt-4 grid grid-cols-3 gap-4">
-                    {units.map((unit) => (
+                    {[1, 2, 3].map((key) => (
+                        <div key={key} role="status" aria-label="Loading" className="h-[220px] animate-pulse rounded-card bg-divider/60" />
+                    ))}
+                </div>
+            ) : error ? (
+                <Panel className="mt-4 text-center">
+                    <p className="text-sm font-semibold text-ink">Couldn’t load the Units.</p>
+                    <Button variant="secondary" size="sm" className="mt-4" onClick={reload}>
+                        Try again
+                    </Button>
+                </Panel>
+            ) : data.units.length > 0 ? (
+                <div className="mt-4 grid grid-cols-3 gap-4">
+                    {data.units.map((unit) => (
                         <UnitCard
                             key={unit.id}
-                            unit={unit}
+                            unit={{ ...unit, status: UNIT_STATUS[unit.status].label }}
+                            statusTone={UNIT_STATUS[unit.status].tone}
                             rows={[
-                                ['Members', unit.memberCount],
-                                ['Coach', unit.coach],
-                                ['Co-Host', unit.coHost ?? '—'],
-                                ['Activities', `${unit.openActivities} open`],
+                                ['Members', unit.member_count],
+                                ['Coach', namesOrDash(unit.coaches)],
+                                ['Co-Host', namesOrDash(unit.co_hosts)],
+                                ['Join requests', unit.pending_requests],
                             ]}
-                            topThree={unit.topThree}
                             actions={
                                 <>
-                                    {/* FRONTEND ONLY: the invite screen isn't built yet. */}
-                                    <Button variant="neutral" size="sm">
+                                    <Button variant="neutral" size="sm" onClick={() => setInviting(unit)}>
                                         Invite
                                     </Button>
-                                    <Button to={unit.id} size="sm">
+                                    <Button to={String(unit.id)} size="sm">
                                         Open Unit
                                     </Button>
                                 </>
@@ -84,80 +112,39 @@ export default function GroupUnits() {
                     ))}
                 </div>
             ) : (
-                <p className="mt-4 rounded-card border border-dashed border-line bg-white px-6 py-12 text-center text-sm text-muted">
-                    No archived Units.
-                </p>
+                <div className="mt-4 rounded-card border border-dashed border-line bg-white px-6 py-12 text-center">
+                    <p className="text-sm font-semibold text-ink">
+                        {view === 'archived' ? 'No archived Units' : 'No Units yet'}
+                    </p>
+                    {view === 'current' && (
+                        <>
+                            <p className="mt-1 text-sm text-muted">
+                                Create a Unit for each class or team. Members join it with its own code.
+                            </p>
+                            <Button size="sm" className="mt-4" onClick={() => setCreating(true)}>
+                                New Unit
+                            </Button>
+                        </>
+                    )}
+                </div>
             )}
 
             <p className="mt-4 rounded-xl bg-divider/50 px-4 py-3 text-xs text-ink">
                 Staff aren’t ranked. The Primary Host, Co-Hosts and Coaches appear on a leaderboard only if they also
                 belong to a Unit as a Member.
             </p>
+
+            <NewUnitModal groupId={group.id} open={creating} onClose={() => setCreating(false)} />
+            <StaffAssignmentsModal
+                groupId={group.id}
+                open={assigning}
+                onClose={() => setAssigning(false)}
+                onSaved={() => {
+                    setAssigning(false);
+                    reload();
+                }}
+            />
+            <UnitInviteModal unit={inviting} onClose={() => setInviting(null)} />
         </>
     );
 }
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: placeholder data for this page. Replace with the backend later.
-// ---------------------------------------------------------------------------
-
-const UNITS = [
-    {
-        id: 'bsit-4a',
-        name: 'BSIT 4-A',
-        code: 'AC-2210-4A',
-        status: 'Published',
-        memberCount: 12,
-        coach: 'Rina Villanueva',
-        coHost: 'Alex Reyes',
-        openActivities: 2,
-        completion: 88,
-        topThree: {
-            activity: 'Solution pitch',
-            members: [
-                { name: 'Maya Santos', score: 88 },
-                { name: 'Leo Tan', score: 84 },
-                { name: 'Jane Cruz', score: 80 },
-            ],
-        },
-    },
-    {
-        id: 'bscs-4b',
-        name: 'BSCS 4-B',
-        code: 'AC-2210-4B',
-        status: 'Published',
-        memberCount: 10,
-        coach: 'Marco Dela Cruz',
-        coHost: 'Alex Reyes',
-        openActivities: 2,
-        completion: 81,
-        topThree: {
-            activity: 'Solution pitch',
-            members: [
-                { name: 'Paula Gomez', score: 86 },
-                { name: 'Rico Bautista', score: 81 },
-                { name: 'Ken Uy', score: 79 },
-            ],
-        },
-    },
-    {
-        id: 'speech-club',
-        name: 'Speech Club Officers',
-        code: 'AC-2210-SC',
-        ongoing: true,
-        status: 'Published',
-        memberCount: 6,
-        coach: 'Rina Villanueva',
-        coHost: null,
-        openActivities: 1,
-        completion: 92,
-        topThree: {
-            activity: 'Solution pitch',
-            members: [
-                { name: 'Ella Ramos', score: 90 },
-                { name: 'Dana Lee', score: 84 },
-                { name: 'Ivy Santos', score: 80 },
-            ],
-        },
-    },
-];

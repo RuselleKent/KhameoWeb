@@ -1,9 +1,11 @@
-// FRONTEND ONLY: layout for every group dashboard page. No backend calls.
+// Layout for every group dashboard page. Loads the group from getGroup() in groups.api.js (docs/api-groups.md).
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatches, useParams } from 'react-router-dom';
 import Button from '../../../components/ui/Button';
 import { cn } from '../../../lib/utils';
+import useLoad from '../../settings/useLoad';
+import { getGroup } from '../groups.api';
 import GroupHeader from './GroupHeader';
 
 // One tab per page. `to` is added to /groups/:groupId.
@@ -88,10 +90,15 @@ export default function GroupLayout() {
     const crumb = pageCrumb ?? routeCrumb;
     const base = `/groups/${groupId}`;
 
-    // FRONTEND ONLY: look the group up in the sample data. Replace with the group from the backend.
-    const group = SAMPLE_GROUPS[groupId];
+    const loadGroup = useCallback(() => getGroup(groupId), [groupId]);
+    const { data: group, loading, error, reload } = useLoad(loadGroup);
 
-    if (!group) {
+    if (loading) {
+        return <div role="status" aria-label="Loading" className="h-[220px] animate-pulse rounded-card bg-divider/60" />;
+    }
+
+    // 404: the group doesn't exist, or you aren't in it (the API doesn't say which, on purpose).
+    if (error?.response?.status === 404) {
         return (
             <section className="mx-auto max-w-[560px] py-16 text-center">
                 <title>Group not found · Khameo</title>
@@ -99,6 +106,18 @@ export default function GroupLayout() {
                 <p className="mt-2 text-sm text-muted">This group doesn't exist or you're not in it.</p>
                 <Button to="/groups" variant="secondary" className="mt-6">
                     Back to Groups
+                </Button>
+            </section>
+        );
+    }
+
+    if (error) {
+        return (
+            <section className="mx-auto max-w-[560px] py-16 text-center">
+                <title>Group · Khameo</title>
+                <p className="text-sm font-semibold text-ink">Couldn’t load this group.</p>
+                <Button variant="secondary" size="sm" className="mt-4" onClick={reload}>
+                    Try again
                 </Button>
             </section>
         );
@@ -165,78 +184,3 @@ export default function GroupLayout() {
 function isAlsoActive(tab, pathname, base) {
     return (tab.alsoActiveOn ?? []).some((path) => pathname.startsWith(`${base}/${path}`));
 }
-
-// FRONTEND ONLY: sample groups keyed by the id in the URL (same ids as GroupsPage and the Sidebar).
-// `role` is the signed-in user's role in that group: 'host', 'cohost', 'coach', 'member' (public group),
-// 'unitMember' (private group: a Member who joined one Unit with its code)
-// 'publicHost' (public group: you are its Primary Host), 'publicCohost' (public group: you are a Co-Host)
-// or 'publicCoach' (public group: you are its Coach).
-// BACKEND: the group endpoint should return the same fields, with `role` worked out for the signed-in user.
-const SAMPLE_GROUPS = {
-    'aclc-speech-center': {
-        name: 'ACLC Speech Center',
-        kind: 'school',
-        visibility: 'Private',
-        organization: 'ACLC College of Sta. Maria',
-        memberCount: 28,
-        primaryHost: 'Jane Cruz',
-        role: 'host',
-    },
-    'open-mic-mondays': {
-        name: 'Open Mic Mondays',
-        kind: 'community',
-        visibility: 'Public',
-        memberCount: 248,
-        primaryHost: 'Paolo Cruz',
-        role: 'member',
-    },
-    'aclc-debate-society': {
-        name: 'ACLC Debate Society',
-        kind: 'school',
-        visibility: 'Private',
-        organization: 'ACLC College of Sta. Maria',
-        memberCount: 36,
-        primaryHost: 'Carlo Mendoza',
-        role: 'cohost',
-    },
-    'bulacan-speakers-guild': {
-        name: 'Bulacan Speakers Guild',
-        kind: 'community',
-        visibility: 'Private',
-        memberCount: 18,
-        primaryHost: 'Andrea Lim',
-        role: 'coach',
-    },
-    'aclc-communication-arts': {
-        name: 'ACLC Communication Arts',
-        kind: 'school',
-        visibility: 'Private',
-        organization: 'ACLC College of Sta. Maria',
-        memberCount: 28,
-        primaryHost: 'Jane Cruz',
-        role: 'unitMember',
-    },
-    'sta-maria-open-mic': {
-        name: 'Sta. Maria Open Mic',
-        kind: 'community',
-        visibility: 'Public',
-        memberCount: 248,
-        role: 'publicHost',
-    },
-    'bulacan-open-mic': {
-        name: 'Bulacan Open Mic',
-        kind: 'community',
-        visibility: 'Public',
-        memberCount: 248,
-        primaryHost: 'Paolo Cruz',
-        role: 'publicCohost',
-    },
-    'malolos-open-mic': {
-        name: 'Malolos Open Mic',
-        kind: 'community',
-        visibility: 'Public',
-        memberCount: 248,
-        primaryHost: 'Paolo Cruz',
-        role: 'publicCoach',
-    },
-};

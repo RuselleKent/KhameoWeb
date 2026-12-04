@@ -1,6 +1,5 @@
-// FRONTEND ONLY: no backend yet.
-// The links work, but the joined groups and the notification count are
-// placeholder values. Replace them with data from the backend later.
+// The app's left navigation. Your groups come from getMyGroups() (docs/api-groups.md).
+// FRONTEND ONLY: the notification count is still a placeholder until notifications have a backend.
 
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
@@ -15,23 +14,13 @@ import {
     Users,
 } from 'lucide-react';
 import Logo from './Logo';
+import { getMyGroups } from '../../features/groups/groups.api';
+import useLoad from '../../features/settings/useLoad';
 import { useAuth } from '../../hooks/useAuth';
 import { cn } from '../../lib/utils';
 
 // Most groups listed under "Groups" in the sidebar.
 const MAX_SIDEBAR_GROUPS = 3;
-
-// FRONTEND ONLY: placeholder groups the user has joined, most recent first.
-const JOINED_GROUPS = [
-    { id: 'aclc-speech-center', name: 'ACLC Speech Center' },
-    { id: 'open-mic-mondays', name: 'Open Mic Mondays' },
-    { id: 'aclc-debate-society', name: 'ACLC Debate Society' },
-    { id: 'bulacan-speakers-guild', name: 'Bulacan Speakers Guild' },
-    { id: 'aclc-communication-arts', name: 'ACLC Communication Arts' },
-    { id: 'sta-maria-open-mic', name: 'Sta. Maria Open Mic' },
-    { id: 'bulacan-open-mic', name: 'Bulacan Open Mic' },
-    { id: 'malolos-open-mic', name: 'Malolos Open Mic' },
-];
 
 // FRONTEND ONLY: placeholder unread notification count.
 const UNREAD_NOTIFICATIONS = 3;
@@ -116,10 +105,12 @@ function SidebarLink({ item, open }) {
     );
 }
 
-/** The user's joined groups, shown under "Groups" (max 3). */
+/** The user's groups, most recently joined first, shown under "Groups" (max 3). */
 function GroupList() {
-    const groups = JOINED_GROUPS.slice(0, MAX_SIDEBAR_GROUPS);
-    const hasMore = JOINED_GROUPS.length > MAX_SIDEBAR_GROUPS;
+    const { data } = useLoad(getMyGroups);
+    const all = data ?? [];
+    const groups = all.slice(0, MAX_SIDEBAR_GROUPS);
+    const hasMore = all.length > MAX_SIDEBAR_GROUPS;
 
     return (
         <ul aria-label="Your groups" className="my-1 flex flex-col gap-0.5">

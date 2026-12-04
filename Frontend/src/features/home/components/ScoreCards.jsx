@@ -1,14 +1,27 @@
 // Right column of Home: the overall health score ring and the four pillars.
 
 import { Link } from 'react-router-dom';
+import Button from '../../../components/ui/Button';
 import Panel from '../../groups/components/Panel';
 import { formatChange, formatShortDay } from '../dates';
 
 // A pillar below this score gets the orange bar.
 const LOW_SCORE = 65;
 
-/** Big ring with the overall score. `health` comes from getHome(). */
+/** Big ring with the overall score. `health` comes from getHome(); null until the first scored session. */
 export function HealthScore({ health }) {
+    if (!health) {
+        return (
+            <Panel title="Overall health score">
+                <p className="mt-3 text-sm font-semibold text-ink">No score yet</p>
+                <p className="mt-1 text-xs text-muted">Finish a practice session and your first score shows up here.</p>
+                <Button to="/practice" size="sm" className="mt-4">
+                    Start practice
+                </Button>
+            </Panel>
+        );
+    }
+
     const onTrack = health.change >= 0;
 
     return (
@@ -29,8 +42,18 @@ export function HealthScore({ health }) {
     );
 }
 
-/** One bar per pillar. `pillars` comes from getHome(). */
+/** One bar per pillar. `pillars` comes from getHome(); empty until the first scored session. */
 export function PillarBars({ pillars }) {
+    if (pillars.length === 0) {
+        return (
+            <Panel title="Four pillars">
+                <p className="mt-3 text-xs text-muted">
+                    Content, Delivery, Structure and Engagement are scored after your first practice session.
+                </p>
+            </Panel>
+        );
+    }
+
     return (
         <Panel title="Four pillars" action={<AnalyticsLink label="Details" />}>
             <ul className="mt-3 space-y-2.5">

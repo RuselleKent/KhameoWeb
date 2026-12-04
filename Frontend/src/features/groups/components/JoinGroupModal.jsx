@@ -1,5 +1,4 @@
-// FRONTEND ONLY: no backend yet (lookupGroupCode and joinGroup in groups.api.js answer from sample codes).
-// "Join a group" pop-up: type or paste a code or invite link, see which group it is, then join.
+// "Join a group" pop-up (docs/api-groups.md section 3): type or paste a code or invite link, see which group it is, then join.
 
 import { useEffect, useState } from 'react';
 import { CircleCheck } from 'lucide-react';
@@ -13,7 +12,7 @@ import Modal from './Modal';
 // Wait this long after the last key before looking the code up.
 const LOOKUP_DELAY_MS = 400;
 
-/** Pulls the code out of what was typed: "omm-1030", "https://…/join/OMM-1030" or "…?code=OMM-1030". */
+/** Pulls the code out of what was typed: "k7rm-q4tx", "https://…/join/K7RM-Q4TX" or "…?code=K7RM-Q4TX". */
 function codeFrom(text) {
     const value = text.trim();
     if (!value) return '';
@@ -22,7 +21,7 @@ function codeFrom(text) {
     return decodeURIComponent(raw ?? '').toUpperCase();
 }
 
-/** `initialCode` fills the field (from an invite link like /groups/join?code=OMM-1030). */
+/** `initialCode` fills the field (from an invite link like /groups/join?code=K7RM-Q4TX). */
 export default function JoinGroupModal({ open, onClose, initialCode = '' }) {
     return (
         <Modal open={open} onClose={onClose} label="Join a group">
@@ -77,7 +76,7 @@ function JoinForm({ initialCode, onClose }) {
         setJoinError('');
         try {
             const result = await joinGroup(code);
-            if (result.status === 'joined') navigate(`/groups/${result.group_id}`);
+            if (result.status === 'member') navigate(`/groups/${result.group_id}`);
             else setRequested(group);
         } catch {
             setJoinError('Couldn’t join right now. Try again.');
@@ -91,7 +90,8 @@ function JoinForm({ initialCode, onClose }) {
                 <CircleCheck aria-hidden="true" className="mx-auto size-10 text-success" />
                 <h2 className="mt-3 text-lg text-ink">Request sent</h2>
                 <p className="mt-1 text-sm text-muted">
-                    {requested.primary_host} will review it. {requested.name} shows up in your groups once you’re in.
+                    {requested.primary_host} will review it. {requested.name} shows up in your groups once you’re
+                    approved.
                 </p>
                 <Button size="sm" className="mt-5" onClick={onClose}>
                     Done
@@ -112,7 +112,7 @@ function JoinForm({ initialCode, onClose }) {
                 id="join-code"
                 value={text}
                 onChange={(event) => setText(event.target.value)}
-                placeholder="e.g. OMM-1030"
+                placeholder="e.g. K7RM-Q4TX"
                 autoComplete="off"
                 autoFocus
                 aria-invalid={current.status === 'missing' || undefined}
@@ -135,8 +135,14 @@ function JoinForm({ initialCode, onClose }) {
                 <Button variant="neutral" size="sm" onClick={onClose}>
                     Cancel
                 </Button>
-                <Button type="submit" size="sm" disabled={!group} loading={joining} loadingText="Joining…">
-                    {group?.is_member ? 'Open group' : group?.join_mode === 'approval' ? 'Ask to join' : 'Join group'}
+                <Button
+                    type="submit"
+                    size="sm"
+                    disabled={!group || (group.has_pending_request && !group.is_member)}
+                    loading={joining}
+                    loadingText="Sending…"
+                >
+                    {group?.is_member ? 'Open group' : group?.has_pending_request ? 'Request sent' : 'Ask to join'}
                 </Button>
             </div>
         </form>
@@ -146,11 +152,12 @@ function JoinForm({ initialCode, onClose }) {
 /** The group the code belongs to, and what happens when you join. */
 function GroupPreview({ group }) {
     const privacy = group.privacy === 'private' ? 'Private group' : 'Public group';
+    const where = group.unit ? `Joins Unit ${group.unit.name} as a Member.` : 'Joins as staff: the host picks Co-Host or Coach.';
     const note = group.is_member
         ? 'You’re already in this group.'
-        : group.join_mode === 'open'
-          ? 'Anyone with this code joins right away as a member.'
-          : 'The host approves new members before they can see the group.';
+        : group.has_pending_request
+          ? 'You already asked. The host will review it.'
+          : `${where} The host approves you first.`;
 
     return (
         <div className="flex items-center gap-3 rounded-xl bg-canvas p-3">

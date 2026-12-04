@@ -5,7 +5,7 @@ import { blankUser, mockAccounts, mockUser } from '../../mockdata/user';
 
 // ---- Mock switches -----------------------------------------------------------
 // Every endpoint below is real (Laravel). USE_MOCK = true mocks them all, for working without Laravel.
-export const USE_MOCK = true;
+export const USE_MOCK = false;
 
 // Waits for: GET /auth/google/redirect and /auth/google/callback (Russel).
 // While true there is no popup: the result comes after 1.5s, chosen with the dev-only picker.

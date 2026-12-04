@@ -2,8 +2,10 @@
 
 import { formatChange } from '../dates';
 
-/** `stats` comes from getHome(). */
+/** `stats` comes from getHome(). A new account has 0s and no average yet. */
 export default function StatTiles({ stats }) {
+    const hasScore = stats.average_score !== null;
+
     const tiles = [
         {
             label: 'Due this week',
@@ -14,13 +16,17 @@ export default function StatTiles({ stats }) {
         {
             label: 'Practice streak',
             value: `${stats.streak_days} ${stats.streak_days === 1 ? 'day' : 'days'}`,
-            note: `Best: ${stats.best_streak}`,
+            note: stats.best_streak === '0 days' ? 'Practice today to start one' : `Best: ${stats.best_streak}`,
             className: 'bg-accent-soft',
         },
         {
             label: 'Average score',
-            value: stats.average_score,
-            note: `${formatChange(stats.average_change)} from last week`,
+            value: hasScore ? stats.average_score : '—',
+            note: !hasScore
+                ? 'No scored sessions yet'
+                : stats.average_change === null
+                  ? 'Last 30 days'
+                  : `${formatChange(stats.average_change)} from last week`,
             className: 'bg-[#E6ECFA]',
         },
         {

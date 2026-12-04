@@ -1,114 +1,176 @@
-// FRONTEND ONLY: one Unit's page (/groups/:groupId/units/:unitId). Sample data is at the bottom.
-// Approve, Decline, Remove and Close Unit only change this screen; nothing is sent to the backend yet.
+// One Unit's page (/groups/:groupId/units/:unitId): from getUnit() in units.api.js (docs/api-units.md section 3).
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useOutletContext, useParams, useSearchParams } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
+import ConfirmDialog from '../../../../components/ui/ConfirmDialog';
+import { formatDay } from '../../../../lib/formatDate';
 import { cn } from '../../../../lib/utils';
-import ActivityCard from '../../components/ActivityCard';
+import useLoad from '../../../settings/useLoad';
+import ChangeUnitStaffModal from '../../components/ChangeUnitStaffModal';
 import Panel from '../../components/Panel';
 import Pill from '../../components/Pill';
+import UnitInviteModal from '../../components/UnitInviteModal';
+import { STAFF_ROLE_LABELS, UNIT_STATUS, namesOrDash } from '../../components/unitStatus';
+import { approveJoinRequest, declineJoinRequest } from '../../members.api';
+import { getUnit, removeUnitMember, updateUnit } from '../../units.api';
 
 const VIEWS = ['members', 'activities', 'leaderboard'];
 
-// "Active" activities are the ones members are working on or staff are grading (shown as "Activities · 3").
-const ACTIVE_STATES = ['open', 'locked'];
+const VIEW_LABELS = { members: 'Members', activities: 'Activities', leaderboard: 'Leaderboard' };
 
 /** A Unit: its details, join requests, members, staff, activities and leaderboard. */
 export default function UnitDetail() {
-    const { groupId, unitId } = useParams();
+    const { unitId } = useParams();
+    const { group, setPageCrumb } = useOutletContext();
     const [searchParams] = useSearchParams();
-    const { setPageCrumb } = useOutletContext();
-    const unit = SAMPLE_UNITS[unitId];
+
+    const load = useCallback(() => getUnit(group.id, unitId), [group.id, unitId]);
+    const { data: unit, setData: setUnit, loading, error, reload } = useLoad(load);
 
     // Show "Units / BSIT 4-A" in the breadcrumb while this page is open.
     useEffect(() => {
         setPageCrumb(`Units / ${unit?.name ?? 'Unit'}`);
         return () => setPageCrumb(null);
-    }, [unit, setPageCrumb]);
+    }, [unit?.name, setPageCrumb]);
 
-    if (!unit) {
+    if (loading) {
+        return <div role="status" aria-label="Loading" className="h-[320px] animate-pulse rounded-card bg-divider/60" />;
+    }
+
+    if (error) {
+        const missing = error.response?.status === 404;
         return (
             <Panel className="py-12 text-center">
-                <p className="text-sm text-muted">This Unit’s page isn’t built yet. Only BSIT 4-A has sample data.</p>
-                <Button to=".." relative="path" variant="secondary" size="sm" className="mt-4">
-                    Back to Units
-                </Button>
+                <p className="text-sm font-semibold text-ink">{missing ? 'Unit not found' : 'Couldn’t load this Unit.'}</p>
+                <div className="mt-4 flex justify-center gap-2">
+                    <Button to=".." relative="path" variant="secondary" size="sm">
+                        Back to Units
+                    </Button>
+                    {!missing && (
+                        <Button size="sm" onClick={reload}>
+                            Try again
+                        </Button>
+                    )}
+                </div>
             </Panel>
         );
     }
 
     return (
         <UnitView
+            group={group}
             unit={unit}
+            setUnit={setUnit}
+            reload={reload}
             initialView={VIEWS.includes(searchParams.get('view')) ? searchParams.get('view') : 'members'}
-            newActivityTo={`/groups/${groupId}/activities/new`}
         />
     );
 }
 
-/**
- * The page itself, once the Unit is found.
- * `initialView` comes from ?view= in the URL (the Activities page links to ?view=activities).
- */
-function UnitView({ unit, initialView, newActivityTo }) {
+/** The page itself, once the Unit is loaded. `initialView` comes from ?view= in the URL. */
+function UnitView({ group, unit, setUnit, reload, initialView }) {
     const [view, setView] = useState(initialView);
-    const [requests, setRequests] = useState(unit.requests);
-    const [members, setMembers] = useState(unit.members);
-    const [closed, setClosed] = useState(false);
-    const [copied, setCopied] = useState(false);
+    const [inviting, setInviting] = useState(false);
+    const [changingStaff, setChangingStaff] = useState(false);
+    // { kind: 'decline' | 'remove' | 'status', item, title, body, label }
+    const [confirming, setConfirming] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [actionError, setActionError] = useState('');
 
-    async function invite() {
-        // FRONTEND ONLY: copies the Unit's join link; nothing is sent.
-        await navigator.clipboard?.writeText(`khameo.app/join/${unit.code}`);
-        setCopied(true);
+    const status = UNIT_STATUS[unit.status];
+    const newActivityTo = `/groups/${group.id}/activities/new`;
+
+    /** Runs a change, then shows the fresh Unit. Any failure reloads the page's data. */
+    async function run(change) {
+        setBusy(true);
+        setActionError('');
+        try {
+            const updated = await change();
+            if (updated) setUnit(updated);
+            else reload();
+        } catch {
+            setActionError('That didn’t work. The page was refreshed; try again.');
+            reload();
+        } finally {
+            setBusy(false);
+            setConfirming(null);
+        }
     }
 
     function approve(request) {
-        setRequests((current) => current.filter((item) => item.id !== request.id));
-        setMembers((current) => [...current, { id: request.id, name: request.name, joined: 'Today', done: 0, average: null }]);
+        run(() => approveJoinRequest(group.id, request.id).then(() => null));
     }
 
-    function decline(id) {
-        setRequests((current) => current.filter((item) => item.id !== id));
-    }
-
-    function removeMember(id) {
-        setMembers((current) => current.filter((member) => member.id !== id));
+    function confirmAction() {
+        const { kind, item } = confirming;
+        if (kind === 'decline') run(() => declineJoinRequest(group.id, item.id).then(() => null));
+        if (kind === 'remove') run(() => removeUnitMember(group.id, unit.id, item.id).then(() => null));
+        if (kind === 'status') run(() => updateUnit(group.id, unit.id, { status: item }));
     }
 
     const facts = [
         ['Code', unit.code],
-        ['Members', members.length],
-        ['Coach', unit.coach],
-        ['Co-Host', unit.coHost ?? '—'],
-        ['Published', unit.published],
+        ['Members', unit.members.length],
+        ['Coach', namesOrDash(unit.staff.filter((person) => person.role === 'coach').map((person) => person.name))],
+        ['Co-Host', namesOrDash(unit.staff.filter((person) => person.role === 'co_host').map((person) => person.name))],
+        ['Created', formatDay(unit.created_at)],
     ];
-
-    const viewLabels = {
-        members: 'Members',
-        activities: `Activities · ${unit.activities.filter((item) => ACTIVE_STATES.includes(item.state)).length}`,
-        leaderboard: 'Leaderboard',
-    };
 
     return (
         <>
             <div className="flex items-start justify-between gap-4">
                 <div className="flex items-center gap-3">
                     <h2 className="text-2xl leading-tight text-ink">{unit.name}</h2>
-                    <Pill tone={closed ? 'neutral' : 'success'}>{closed ? 'Closed' : 'Published'}</Pill>
+                    <Pill tone={status.tone}>{status.label}</Pill>
                 </div>
                 <div className="flex gap-2">
-                    <Button size="sm" onClick={invite} disabled={closed}>
-                        {copied ? 'Invite link copied' : 'Invite members'}
+                    <Button size="sm" onClick={() => setInviting(true)} disabled={unit.status !== 'active'}>
+                        Invite members
                     </Button>
-                    <Button variant="neutral" size="sm" onClick={() => setClosed((value) => !value)}>
-                        {closed ? 'Reopen Unit' : 'Close Unit'}
-                    </Button>
+                    {unit.status === 'active' ? (
+                        <Button
+                            variant="neutral"
+                            size="sm"
+                            onClick={() =>
+                                setConfirming({
+                                    kind: 'status',
+                                    item: 'closed',
+                                    title: `Close ${unit.name}?`,
+                                    body: 'Its code stops working, so nobody new can ask to join. Members stay. You can reopen it anytime.',
+                                    label: 'Close Unit',
+                                })
+                            }
+                        >
+                            Close Unit
+                        </Button>
+                    ) : (
+                        <Button variant="neutral" size="sm" onClick={() => run(() => updateUnit(group.id, unit.id, { status: 'active' }))}>
+                            Reopen Unit
+                        </Button>
+                    )}
+                    {unit.status !== 'archived' && (
+                        <Button
+                            variant="neutral"
+                            size="sm"
+                            onClick={() =>
+                                setConfirming({
+                                    kind: 'status',
+                                    item: 'archived',
+                                    title: `Archive ${unit.name}?`,
+                                    body: 'It moves to Archived and its code stops working. Members and history stay. You can reopen it anytime.',
+                                    label: 'Archive',
+                                })
+                            }
+                        >
+                            Archive
+                        </Button>
+                    )}
                 </div>
             </div>
 
-            <p className="mt-3 text-xs text-muted">{unit.description}</p>
+            {unit.description && <p className="mt-3 text-xs text-muted">{unit.description}</p>}
+            {actionError && <p className="mt-3 text-xs text-danger">{actionError}</p>}
 
             <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2">
                 {facts.map(([label, value]) => (
@@ -131,7 +193,8 @@ function UnitView({ unit, initialView, newActivityTo }) {
                             view === item ? 'border-brand bg-brand text-white' : 'border-line bg-white text-ink hover:bg-canvas',
                         )}
                     >
-                        {viewLabels[item]}
+                        {VIEW_LABELS[item]}
+                        {item === 'members' && unit.requests.length > 0 && ` · ${unit.requests.length} waiting`}
                     </button>
                 ))}
             </div>
@@ -139,29 +202,90 @@ function UnitView({ unit, initialView, newActivityTo }) {
             <div className="mt-4 flex flex-col gap-4">
                 {view === 'members' && (
                     <>
-                        <JoinRequests unit={unit} requests={requests} onApprove={approve} onDecline={decline} />
-                        <MemberList unit={unit} members={members} onRemove={removeMember} />
-                        <StaffList staff={unit.staff} />
+                        <JoinRequests
+                            unit={unit}
+                            busy={busy}
+                            onApprove={approve}
+                            onDecline={(request) =>
+                                setConfirming({
+                                    kind: 'decline',
+                                    item: request,
+                                    title: `Decline ${request.name}?`,
+                                    body: 'They won’t join this Unit. They can ask again with its code.',
+                                    label: 'Decline',
+                                })
+                            }
+                        />
+                        <MemberList
+                            unit={unit}
+                            onRemove={(member) =>
+                                setConfirming({
+                                    kind: 'remove',
+                                    item: member,
+                                    title: `Remove ${member.name}?`,
+                                    body: `They leave ${unit.name} and the group. They can ask to join again with the Unit’s code.`,
+                                    label: 'Remove',
+                                })
+                            }
+                        />
+                        <StaffList staff={unit.staff} onChange={() => setChangingStaff(true)} />
                     </>
                 )}
-                {view === 'activities' && <UnitActivities activities={unit.activities} newActivityTo={newActivityTo} />}
-                {view === 'leaderboard' && <Leaderboard members={members} />}
+                {view === 'activities' && (
+                    <Panel className="py-10 text-center">
+                        <p className="text-sm font-semibold text-ink">No activities for this Unit yet</p>
+                        <p className="mt-1 text-sm text-muted">Activities you assign to {unit.name} show up here.</p>
+                        <Button to={newActivityTo} size="sm" className="mt-4">
+                            Assign a new activity to this unit
+                        </Button>
+                    </Panel>
+                )}
+                {view === 'leaderboard' && (
+                    <Panel title="Leaderboard" subtitle="Ranked by average of graded activities. Rankings are for this Unit only.">
+                        <p className="mt-3 text-sm text-muted">
+                            No graded activities yet. The ranking appears once results are published.
+                        </p>
+                    </Panel>
+                )}
             </div>
+
+            <UnitInviteModal unit={inviting ? unit : null} onClose={() => setInviting(false)} />
+            <ChangeUnitStaffModal
+                groupId={group.id}
+                unit={unit}
+                open={changingStaff}
+                onClose={() => setChangingStaff(false)}
+                onSaved={(updated) => {
+                    setUnit(updated);
+                    setChangingStaff(false);
+                }}
+            />
+            <ConfirmDialog
+                open={Boolean(confirming)}
+                title={confirming?.title}
+                confirmLabel={confirming?.label}
+                variant={confirming?.kind === 'status' && confirming.item === 'closed' ? 'primary' : 'danger'}
+                loading={busy}
+                loadingText="Saving…"
+                onConfirm={confirmAction}
+                onCancel={() => setConfirming(null)}
+            >
+                {confirming?.body}
+            </ConfirmDialog>
         </>
     );
 }
 
 /** People waiting to join this Unit with its code. */
-function JoinRequests({ unit, requests, onApprove, onDecline }) {
+function JoinRequests({ unit, busy, onApprove, onDecline }) {
     return (
         <Panel title={`Join requests · ${unit.name}`}>
-            {requests.length > 0 ? (
+            {unit.requests.length > 0 ? (
                 <table className="mt-3 w-full text-sm">
                     <thead>
                         <tr className="border-b border-divider text-left text-xs text-muted">
                             <th className="py-2 font-normal">Person</th>
                             <th className="py-2 font-normal">Joined with</th>
-                            <th className="py-2 font-normal">Goes to Unit</th>
                             <th className="py-2 font-normal">Sent</th>
                             <th className="py-2">
                                 <span className="sr-only">Actions</span>
@@ -169,20 +293,19 @@ function JoinRequests({ unit, requests, onApprove, onDecline }) {
                         </tr>
                     </thead>
                     <tbody>
-                        {requests.map((request) => (
-                            <tr key={request.id}>
+                        {unit.requests.map((request) => (
+                            <tr key={request.id} className="border-b border-divider last:border-b-0">
                                 <td className="py-3 text-ink">
                                     {request.name} · {request.email}
                                 </td>
                                 <td className="py-3 text-ink">Unit code {unit.code}</td>
-                                <td className="py-3 text-ink">{unit.name}</td>
-                                <td className="py-3 text-muted">{request.sent}</td>
+                                <td className="py-3 text-muted">{formatDay(request.sent_at)}</td>
                                 <td className="py-3">
                                     <div className="flex justify-end gap-2">
-                                        <Button variant="neutral" size="sm" onClick={() => onDecline(request.id)}>
+                                        <Button variant="neutral" size="sm" disabled={busy} onClick={() => onDecline(request)}>
                                             Decline
                                         </Button>
-                                        <Button size="sm" onClick={() => onApprove(request)}>
+                                        <Button size="sm" disabled={busy} onClick={() => onApprove(request)}>
                                             Approve
                                         </Button>
                                     </div>
@@ -198,196 +321,65 @@ function JoinRequests({ unit, requests, onApprove, onDecline }) {
     );
 }
 
-/** Everyone in the Unit, with progress and average. */
-function MemberList({ unit, members, onRemove }) {
+/** Everyone who joined the Unit as a Member. */
+function MemberList({ unit, onRemove }) {
     return (
         <Panel title="Members" subtitle={`Everyone who joined with ${unit.code}.`}>
-            <table className="mt-3 w-full text-sm">
-                <thead>
-                    <tr className="border-b border-divider text-left text-xs text-muted">
-                        <th className="py-2 font-normal">Member</th>
-                        <th className="py-2 font-normal">Joined</th>
-                        <th className="py-2 font-normal">Done</th>
-                        <th className="py-2 font-normal">Average</th>
-                        <th className="py-2">
-                            <span className="sr-only">Actions</span>
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {members.map((member) => (
-                        <tr key={member.id} className="border-b border-divider last:border-b-0">
-                            <td className="py-3 text-ink">{member.name}</td>
-                            <td className="py-3 text-muted">{member.joined}</td>
-                            <td className="py-3 text-muted">
-                                {member.done} of {unit.gradedActivities}
-                            </td>
-                            <td className="py-3 font-semibold text-ink tabular-nums">{member.average ?? '—'}</td>
-                            <td className="py-3 text-right">
-                                <button
-                                    type="button"
-                                    onClick={() => onRemove(member.id)}
-                                    className="text-xs font-semibold text-brand hover:underline"
-                                >
-                                    Remove
-                                </button>
-                            </td>
+            {unit.members.length > 0 ? (
+                <table className="mt-3 w-full text-sm">
+                    <thead>
+                        <tr className="border-b border-divider text-left text-xs text-muted">
+                            <th className="py-2 font-normal">Member</th>
+                            <th className="py-2 font-normal">Joined</th>
+                            <th className="py-2">
+                                <span className="sr-only">Actions</span>
+                            </th>
                         </tr>
-                    ))}
-                </tbody>
-            </table>
+                    </thead>
+                    <tbody>
+                        {unit.members.map((member) => (
+                            <tr key={member.id} className="border-b border-divider last:border-b-0">
+                                <td className="py-3 text-ink">{member.name}</td>
+                                <td className="py-3 text-muted">{formatDay(member.joined_at)}</td>
+                                <td className="py-3 text-right">
+                                    <button
+                                        type="button"
+                                        onClick={() => onRemove(member)}
+                                        className="text-xs font-semibold text-brand hover:underline"
+                                    >
+                                        Remove
+                                    </button>
+                                </td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            ) : (
+                <p className="mt-3 text-sm text-muted">No Members yet. Share the Unit’s code to invite them.</p>
+            )}
         </Panel>
     );
 }
 
-/** The Coach and Co-Host assigned to this Unit. */
-function StaffList({ staff }) {
+/** The Co-Hosts and Coaches assigned to this Unit. */
+function StaffList({ staff, onChange }) {
     return (
-        <Panel title="Staff for this Unit" subtitle="Assign or change hosts before or after publication. Staff aren’t ranked.">
-            <dl className="mt-3 divide-y divide-divider text-sm">
-                {staff.map((person) => (
-                    <div key={person.name} className="grid grid-cols-[200px_1fr] gap-4 py-2.5">
-                        <dt className="font-semibold text-ink">{person.name}</dt>
-                        <dd className="text-xs text-muted">{person.role}</dd>
-                    </div>
-                ))}
-            </dl>
-            {/* FRONTEND ONLY: the change staff screen isn't built yet. */}
-            <Button variant="neutral" size="sm" className="mt-3">
+        <Panel title="Staff for this Unit" subtitle="Assign or change hosts anytime. Staff aren’t ranked.">
+            {staff.length > 0 ? (
+                <dl className="mt-3 divide-y divide-divider text-sm">
+                    {staff.map((person) => (
+                        <div key={person.id} className="grid grid-cols-[200px_1fr] gap-4 py-2.5">
+                            <dt className="font-semibold text-ink">{person.name}</dt>
+                            <dd className="text-xs text-muted">{STAFF_ROLE_LABELS[person.role]}</dd>
+                        </div>
+                    ))}
+                </dl>
+            ) : (
+                <p className="mt-3 text-sm text-muted">No staff assigned yet.</p>
+            )}
+            <Button variant="neutral" size="sm" className="mt-3" onClick={onChange}>
                 Change staff
             </Button>
         </Panel>
     );
 }
-
-/** This Unit's activities as cards, plus a button to assign a new one. */
-function UnitActivities({ activities, newActivityTo }) {
-    return (
-        <>
-            <div className="grid grid-cols-4 gap-4">
-                {activities.map((activity) => (
-                    <ActivityCard key={activity.id} activity={activity} editTo={newActivityTo} />
-                ))}
-            </div>
-            <div className="flex justify-end">
-                <Button to={newActivityTo} size="sm">
-                    Assign a new activity to this unit
-                </Button>
-            </div>
-        </>
-    );
-}
-
-/** Members ranked by average. Members without a score yet aren't ranked. */
-function Leaderboard({ members }) {
-    const ranked = members.filter((member) => member.average !== null).sort((a, b) => b.average - a.average);
-
-    return (
-        <Panel title="Leaderboard" subtitle="Ranked by average of graded activities. Rankings are for this Unit only.">
-            <ol className="mt-3 divide-y divide-divider">
-                {ranked.map((member, index) => (
-                    <li key={member.id} className="flex items-center gap-4 py-2.5 text-sm">
-                        <span className={cn('w-6 font-semibold', index < 3 ? 'text-accent' : 'text-muted')}>{index + 1}</span>
-                        <span className="flex-1 text-ink">{member.name}</span>
-                        <span className="font-semibold text-ink tabular-nums">{member.average}</span>
-                    </li>
-                ))}
-            </ol>
-            <p className="mt-3 text-xs text-muted">Staff aren’t ranked. Members with no graded activity yet don’t appear.</p>
-        </Panel>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: placeholder data for this page. Replace with the backend later.
-// Only BSIT 4-A has sample data; the other Units show a "not built yet" note.
-// ---------------------------------------------------------------------------
-
-const SAMPLE_UNITS = {
-    'bsit-4a': {
-        name: 'BSIT 4-A',
-        code: 'AC-2210-4A',
-        coach: 'Rina Villanueva',
-        coHost: 'Alex Reyes',
-        published: 'Aug 12, 2026 · automatic',
-        // How many activities each member could have done so far (the "Done" column).
-        gradedActivities: 4,
-        description: 'Speaking practice for BSIT 4-A. The Primary Host and assigned staff can manage this unit.',
-        requests: [{ id: 'r1', name: 'Nina Gomez', email: 'nina.gomez@aclc.edu.ph', sent: '2h ago' }],
-        members: [
-            { id: 'm1', name: 'Jane Cruz', joined: 'Aug 12', done: 4, average: 80 },
-            { id: 'm2', name: 'Maya Santos', joined: 'Aug 12', done: 4, average: 85 },
-            { id: 'm3', name: 'Leo Tan', joined: 'Aug 13', done: 4, average: 82 },
-            { id: 'm4', name: 'Carlo Dizon', joined: 'Oct 20', done: 2, average: 79 },
-            { id: 'm5', name: 'Bea Lim', joined: 'Aug 12', done: 3, average: 78 },
-            { id: 'm6', name: 'Nico Reyes', joined: 'Aug 14', done: 4, average: 76 },
-            { id: 'm7', name: 'Ana Reyes', joined: 'Aug 12', done: 4, average: 74 },
-            { id: 'm8', name: 'Joel Mercado', joined: 'Aug 15', done: 2, average: 68 },
-            { id: 'm9', name: 'Kris Tan', joined: 'Aug 13', done: 4, average: 72 },
-            { id: 'm10', name: 'Mia Reyes', joined: 'Aug 14', done: 4, average: 77 },
-            { id: 'm11', name: 'Paolo Sy', joined: 'Aug 18', done: 3, average: 70 },
-            { id: 'm12', name: 'Lara Cruz', joined: 'Sep 2', done: 1, average: null },
-        ],
-        staff: [
-            { name: 'Rina Villanueva', role: 'Coach · reviews and finalizes' },
-            { name: 'Alex Reyes', role: 'Co-Host · approves members and activities, posts, creates activities' },
-        ],
-        activities: [
-            {
-                id: 'a1',
-                title: 'Persuasive speech · Round 2',
-                state: 'scheduled',
-                type: 'Guided · Memorized',
-                date: 'Opens Nov 9, 7:00 AM · locks Nov 13, 11:59 PM',
-                subtitle: 'Evaluator: Coach Rina',
-                done: 0,
-                total: 22,
-                progressText: 'Not open yet · 22 members',
-            },
-            {
-                id: 'a2',
-                title: 'Solution pitch',
-                state: 'locked',
-                type: 'Guided · Visual',
-                date: 'Closed Oct 28',
-                subtitle: 'Evaluator: Coach Rina · your Co-Host can also evaluate',
-                done: 11,
-                total: 12,
-                progressText: '11 of 12 finalized',
-            },
-            {
-                id: 'a3',
-                title: 'Persuasive outline',
-                state: 'open',
-                type: 'Guided · Memorized',
-                date: 'Due Oct 28',
-                subtitle: 'Evaluator: Coach Rina',
-                done: 9,
-                total: 12,
-                progressText: '9 of 12 submitted',
-            },
-            {
-                id: 'a4',
-                title: 'Practice question round',
-                state: 'open',
-                type: 'Practice question',
-                date: 'Due Nov 4',
-                subtitle: 'Evaluator: Coach Rina',
-                done: 2,
-                total: 12,
-                progressText: '2 of 12 submitted',
-            },
-            {
-                id: 'a5',
-                title: 'Informative speech',
-                state: 'published',
-                type: 'Guided · Visual',
-                date: 'Oct 21',
-                subtitle: 'Results and leaderboard published',
-                done: 12,
-                total: 12,
-                progressText: '12 of 12 · results out',
-            },
-        ],
-    },
-};

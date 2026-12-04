@@ -1,4 +1,4 @@
-// FRONTEND ONLY: shows one group. No backend calls.
+// One card on the Groups page. Its data comes from getMyGroups() in groups.api.js.
 
 import { GraduationCap, Mic, Users } from 'lucide-react';
 import Button from '../../../components/ui/Button';
@@ -13,7 +13,7 @@ const GROUP_ICONS = {
 
 /**
  * One group card: cover, icon, name, visibility and role chips,
- * a one-line summary and the "Open dashboard" button.
+ * member count and the "Open dashboard" button.
  * `hosting` is true when the user is the group's Primary Host or a Co-Host.
  */
 export default function GroupCard({ group, hosting }) {
@@ -49,7 +49,7 @@ export default function GroupCard({ group, hosting }) {
 
                 {/* flex-1 pushes the button down so buttons in one row line up. */}
                 <p className="mt-3 flex-1 text-sm text-muted">
-                    {group.memberCount} members · {group.summary}
+                    {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}
                 </p>
 
                 <Button to={`/groups/${group.id}`} variant="accent" size="block" className="mt-5">
