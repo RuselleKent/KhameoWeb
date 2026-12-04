@@ -1,0 +1,13 @@
+# KHAMEO Brain: AI service (generative AI + real-time transcription). Python 3.12.
+fastapi==0.165.0
+uvicorn[standard]==0.54.0
+python-multipart==0.0.32
+pydantic-settings==2.16.3
+google-genai==3.6.1
+python-pptx==1.0.2
+python-docx==1.2.0
+pypdf==6.17.0
+
+# Tests
+pytest==9.1.1
+httpx==0.29.0

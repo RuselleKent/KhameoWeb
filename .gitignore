@@ -25,3 +25,9 @@ Thumbs.db
 .vscode/*
 !.vscode/settings.json
 !.vscode/extensions.json
+Brain/recordings/
+
+# Python
+__pycache__/
+.pytest_cache/
+Brain/.venv/
