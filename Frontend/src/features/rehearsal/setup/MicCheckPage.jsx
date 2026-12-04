@@ -92,9 +92,12 @@ export default function MicCheckPage() {
     );
 }
 
-/** Mic picker, live level, the test clip, and Play / Repeat. Tells the page once your voice is heard. */
-function VoiceCheck({ onRepeat, onHeard }) {
-    const [deviceId, setDeviceId] = useState('');
+/**
+ * Mic picker, live level, the test clip, and Play / Repeat. Tells the page once your voice is heard, and which
+ * microphone is picked ('' = the default). Solo Practice's microphone test uses it too.
+ */
+export function VoiceCheck({ onRepeat, onHeard, onDevice, initialDeviceId = '' }) {
+    const [deviceId, setDeviceId] = useState(initialDeviceId);
     const mic = useMicrophone(deviceId);
     const clip = useTestClip(mic.stream);
     const granted = mic.permission === 'granted';
@@ -104,6 +107,11 @@ function VoiceCheck({ onRepeat, onHeard }) {
         onHeard(mic.levelGood);
     }, [mic.levelGood, onHeard]);
 
+    // Tell the page which microphone is picked ('' = the default), so the recording uses the same one.
+    useEffect(() => {
+        onDevice?.(deviceId);
+    }, [deviceId, onDevice]);
+    
     return (
         <Panel
             title="Let’s make sure we can hear you"

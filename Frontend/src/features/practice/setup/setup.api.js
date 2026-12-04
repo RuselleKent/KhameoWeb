@@ -4,6 +4,7 @@
 // The roles and audiences come from getPracticeRoles() in settings.api.js (the same list as Settings → Roles).
 
 import api from '../../../lib/api';
+import { rememberMockSession } from '../live/live.api';
 import { SOLO_DEFAULT_PILLARS } from './setupDraft';
 
 // ---- Mock switch ---------------------------------------------------------------
@@ -89,11 +90,9 @@ export async function uploadSlides(file) {
             script: '',
             points: [],
         }));
-        return mock({
-            file: { id: `file-${Date.now()}`, name: file.name, kind: 'slides', slides: 14 },
-            slides,
-            sections,
-        });
+        const uploaded = { id: `file-${Date.now()}`, name: file.name, kind: 'slides', slides: 14 };
+        uploadedFiles[uploaded.id] = uploaded;
+        return mock({ file: uploaded, slides, sections });
     }
     const body = new FormData();
     body.append('file', file);
@@ -118,8 +117,10 @@ export async function uploadScript(file) {
             slideIds: [],
         }));
         const words = sections.reduce((sum, section) => sum + section.script.split(/\s+/).length, 0);
-        return mock({ file: { id: `file-${Date.now()}`, name: file.name, kind: 'script', words }, sections });
-    }
+        const uploaded = { id: `file-${Date.now()}`, name: file.name, kind: 'script', words };
+        uploadedFiles[uploaded.id] = uploaded;
+        return mock({ file: uploaded, sections });
+        }
     const body = new FormData();
     body.append('file', file);
     const { data } = await api.post('/api/practice/scripts', body);
@@ -156,11 +157,9 @@ export async function generateQuestions(request) {
  */
 export async function createPracticeSession(payload) {
     if (USE_MOCK) {
-        return mock({
-            id: `practice-${Date.now()}`,
-            title: payload.title,
-            starts_at: payload.schedule?.starts_at ?? new Date().toISOString(),
-        });
+        const id = `practice-${Date.now()}`;
+        rememberMockSession(toMockSession(id, payload));
+        return mock({ id, title: payload.title, starts_at: payload.schedule?.starts_at ?? new Date().toISOString() });
     }
     const { data } = await api.post('/api/practice/sessions', payload);
     return data;
@@ -170,6 +169,50 @@ export async function createPracticeSession(payload) {
 // FRONTEND ONLY: the backend keeps this itself.
 
 let mockTriesLeft = 3;
+
+
+// Uploaded files by id, so the mock session can show the material's name.
+const uploadedFiles = {};
+
+/** What GET /api/practice/sessions/{id} will answer (see live/live.api.js), made from the setup payload. */
+function toMockSession(id, payload) {
+    const { delivery, content } = payload;
+    const mode = delivery.method === 'practice' ? 'question' : delivery.goal === 'script' ? 'memorized' : 'visual';
+    const slideTitles = Object.fromEntries(SLIDE_TITLES.map((title, index) => [`slide-${index + 1}`, title]));
+    return {
+        id,
+        title: payload.title,
+        estimated_minutes: payload.estimated_minutes,
+        audiences: payload.audiences,
+        mode,
+        material: mode === 'question' ? null : (uploadedFiles[content.file_id] ?? null),
+        sections:
+            mode === 'question'
+                ? []
+                : content.sections.map((section, index) => ({
+                      id: `section-${index + 1}`,
+                      title: section.title,
+                      slides: section.slide_ids.map((slideId) => ({
+                          id: slideId,
+                          number: Number(slideId.split('-')[1]),
+                          title: slideTitles[slideId] ?? 'Slide',
+                          image_url: null,
+                      })),
+                      script: section.script,
+                      points: section.points,
+                  })),
+        topic: mode === 'question' ? content.topic : '',
+        questions:
+            mode === 'question'
+                ? content.questions.map((question, index) => ({
+                      id: `question-${index + 1}`,
+                      text: question.text,
+                      // BACKEND: the AI writes a hint for each question (Phase 3).
+                      hint: 'Start with your main point, then give one example.',
+                  }))
+                : [],
+    };
+}
 
 let criteriaTemplates = [
     {
