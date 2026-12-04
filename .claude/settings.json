@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(python3 -)",
+      "Bash(node mock.mjs)",
+      "Bash(git checkout *)",
+      "Bash(git add *)",
+      "Bash(GIT_EDITOR=true git cherry-pick --continue)",
+      "Bash(git cherry-pick *)",
+      "Bash(grep -v \"^\\\\s*//\\\\|^$\")",
+      "Bash(php artisan *)",
+      "Bash(npx eslint *)",
+      "Bash(MAIL_MAILER=log SANCTUM_STATEFUL_DOMAINS=localhost:5174 FRONTEND_URL=http://localhost:5174 PHP_CLI_SERVER_WORKERS=4 php -S 127.0.0.1:8001 -t public vendor/laravel/framework/src/Illuminate/Foundation/resources/server.php)",
+      "Bash(node fullreal.mjs)"
+    ]
+  }
+}
