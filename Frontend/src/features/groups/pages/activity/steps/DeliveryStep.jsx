@@ -1,4 +1,4 @@
-// FRONTEND ONLY: step 3 of "Create a group activity". No backend calls.
+// Step 3 of "Create a group activity": Guided (visual or memorized) or Practice question. Saved with the activity.
 
 import { Check } from 'lucide-react';
 import { cn } from '../../../../../lib/utils';
@@ -53,7 +53,7 @@ export default function DeliveryStep({ activity, change }) {
                             </button>
                         ))}
                     </div>
-                    <p className="mt-3 text-xs text-muted">AI splits your upload into sections. You can reorder them on the next step.</p>
+                    <p className="mt-3 text-xs text-muted">Your upload is split into sections. You can rename and reorder them on the next step.</p>
                 </MethodCard>
 
                 <MethodCard

@@ -67,6 +67,22 @@ class Group extends Model
         return $this->hasMany(Unit::class)->orderBy('id');
     }
 
+    /** The group's activities, newest due date first. */
+    public function activities(): HasMany
+    {
+        return $this->hasMany(Activity::class)->latest('due_at');
+    }
+
+    public function activityMaterials(): HasMany
+    {
+        return $this->hasMany(ActivityMaterial::class);
+    }
+
+    public function activityTemplates(): HasMany
+    {
+        return $this->hasMany(ActivityTemplate::class)->latest();
+    }
+
     /** Everyone who asked to join, any status. */
     public function joinRequests(): HasMany
     {

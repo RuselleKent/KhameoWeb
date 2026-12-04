@@ -62,6 +62,12 @@ class Unit extends Model
         return $this->people()->active()->whereIn('role', GroupMember::STAFF_ROLES);
     }
 
+    /** Activities given to this Unit. */
+    public function activities(): BelongsToMany
+    {
+        return $this->belongsToMany(Activity::class)->withPivot('results_published_at')->withTimestamps();
+    }
+
     /** People waiting to join with this Unit's code. */
     public function joinRequests(): HasMany
     {

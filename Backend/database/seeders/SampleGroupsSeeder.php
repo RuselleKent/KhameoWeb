@@ -2,6 +2,8 @@
 
 namespace Database\Seeders;
 
+use App\Models\Activity;
+use App\Models\ActivitySubmission;
 use App\Models\Group;
 use App\Models\GroupEvent;
 use App\Models\GroupJoinRequest;
@@ -16,8 +18,8 @@ use Illuminate\Support\Str;
 
 /**
  * Puts ONE existing account into eight sample groups, one for every role view, so every Groups page
- * reads real rows from the database. It never changes that account itself: sign up and finish
- * onboarding in the app first.
+ * reads real rows from the database. Sign up and finish onboarding in the app first. The only change to
+ * the account itself: it becomes a verified Host, since it's the Primary Host of two groups.
  *
  *   php artisan db:seed --class=SampleGroupsSeeder
  *
@@ -61,6 +63,14 @@ class SampleGroupsSeeder extends Seeder
             // People waiting for you: with the group's code (staff), and with a Unit's code.
             'staff_requests' => ['Mark Javier', 'Ana Villareal'],
             'unit_requests' => [['Nina Gomez', 'BSIT 4-A'], ['Leo Santiago', 'BSCS 4-B']],
+            // [title, method, goal, opens in N days, due in N days, results published]. Negative = in the past.
+            'activities' => [
+                ['Informative speech', 'guided', 'visual', -32, -22, true],
+                ['Solution pitch', 'guided', 'visual', -14, -5, false],
+                ['Persuasive outline', 'guided', 'memorized', -3, 4, false],
+                ['Practice question round', 'practice', null, -1, 6, false],
+                ['Persuasive speech · Round 2', 'guided', 'memorized', 5, 9, false],
+            ],
         ],
         [
             'name' => 'ACLC Debate Society',
@@ -189,6 +199,9 @@ class SampleGroupsSeeder extends Seeder
 
         $total = count(self::GROUPS);
 
+        // A Primary Host is a verified Host (it's also what shows "Create group").
+        $you->forceFill(['host_status' => User::HOST_VERIFIED])->save();
+
         DB::transaction(function () use ($you, $existing, $total) {
             foreach (self::GROUPS as $index => $sample) {
                 // The first group gets the latest joined_at, so the Groups page keeps this order.
@@ -243,6 +256,101 @@ class SampleGroupsSeeder extends Seeder
         $this->seedUnits($group, $sample, $memberships, $group->membershipOf($you));
         $this->seedRequests($group, $sample);
         $this->seedHistory($group, $you, $sample);
+        $this->seedActivities($group, $you, $sample);
+    }
+
+    /**
+     * Sample activities for every Unit, with submissions from the sample Members. Past activities get
+     * final scores (all of them once results are published); open ones get a few AI-scored takes.
+     */
+    private function seedActivities(Group $group, User $you, array $sample): void
+    {
+        mt_srand($group->id);
+        $keep = [];
+        // Times are picked in Manila time (11:59 PM there), then saved in UTC like every other date.
+        $now = CarbonImmutable::now(config('khameo.timezone'));
+
+        $units = $group->units()->with('members')->get();
+
+        foreach ($sample['activities'] ?? [] as [$title, $method, $goal, $opensIn, $dueIn, $published]) {
+            // Reused by title, so its id (and link) stays the same when the seeder runs again.
+            $activity = $group->activities()->firstOrNew(['title' => $title]);
+            $activity->fill([
+                'instructions' => 'Record one take in Khameo before the due date. Only your submitted take is evaluated.',
+                'time_limit_minutes' => 5,
+                'delivery_method' => $method,
+                'delivery_goal' => $goal,
+                'material_provider' => $method === Activity::METHOD_GUIDED ? Activity::PROVIDER_MEMBERS : null,
+                'topic' => $method === Activity::METHOD_PRACTICE ? 'Campus life' : null,
+                'questions' => $method === Activity::METHOD_PRACTICE ? ['What would you change about our campus, and why?'] : null,
+                'criteria' => self::defaultCriteria(),
+                'opens_at' => $now->addDays($opensIn)->setTime(7, 0)->utc(),
+                'due_at' => $now->addDays($dueIn)->setTime(23, 59)->utc(),
+                'attempts' => 2,
+                'notify' => ['1 hour before'],
+            ]);
+            $activity->created_by = $you->id;
+            $activity->cancelled_at = null;
+            $activity->save();
+            $activity->submissions()->delete();
+            $keep[] = $activity->id;
+            $activity->units()->sync($units->mapWithKeys(fn (Unit $unit) => [$unit->id => ['results_published_at' => $published ? now()->addDays($dueIn + 1) : null]]));
+
+            if ($opensIn > 0) {
+                continue;
+            }
+
+            $past = $dueIn < 0;
+
+            foreach ($units as $unit) {
+                foreach ($unit->members as $member) {
+                    // Past activities: most members submitted. Open ones: about half so far.
+                    if (mt_rand(1, 100) > ($past ? 90 : 45)) {
+                        continue;
+                    }
+
+                    $aiScore = mt_rand(62, 95);
+                    $graded = $past && ($published || mt_rand(1, 100) <= 70);
+
+                    $activity->submissions()->create([
+                        'unit_id' => $unit->id,
+                        'group_member_id' => $member->id,
+                        'attempt' => 1,
+                        'status' => ActivitySubmission::STATUS_SCORED,
+                        'ai_score' => $aiScore,
+                        'final_score' => $graded ? min(100, $aiScore + mt_rand(-3, 4)) : null,
+                        'graded_by' => $graded ? $you->id : null,
+                        'graded_at' => $graded ? now()->addDays($dueIn + 1) : null,
+                        'submitted_at' => $now->addDays(mt_rand($opensIn, min($dueIn, 0)))->setTime(mt_rand(8, 21), mt_rand(0, 59))->utc(),
+                    ]);
+                }
+            }
+        }
+
+        $group->activities()->whereNotIn('id', $keep)->delete();
+    }
+
+    /** The default rubric: the four pillars and their factors (same as the wizard's defaults). */
+    public static function defaultCriteria(): array
+    {
+        $pillar = fn (string $id, string $name, int $weight, array $factors) => [
+            'id' => $id,
+            'name' => $name,
+            'weight' => $weight,
+            'factors' => array_map(fn ($factor) => ['id' => $factor[0], 'name' => $factor[1], 'description' => null, 'weight' => $factor[2], 'on' => $factor[2] > 0], $factors),
+        ];
+
+        return [
+            'pillars' => [
+                $pillar('content', 'Content', 30, [['topic', 'Topic & Audience Alignment', 20], ['depth', 'Depth & Conceptual Accuracy', 35], ['evidence', 'Supporting Evidence & Examples', 25], ['clarity', 'Core & Message Clarity', 20]]),
+                $pillar('delivery', 'Delivery', 20, [['pace', 'Speaking Pace (WPM)', 20], ['filler', 'Filler Word Density', 20], ['pauses', 'Unplanned Pauses & Hesitations', 20], ['vocal', 'Vocal Variety & Pitch Modulation', 20], ['enunciation', 'Speech Clarity & Enunciation', 20]]),
+                $pillar('structure', 'Structure', 25, [['intro', 'Introduction & Hook Execution', 25], ['flow', 'Logical Flow & Transitions', 25], ['conclusion', 'Conclusion & Call-to-Action', 25], ['time', 'Overall Time Management', 25]]),
+                $pillar('engagement', 'Engagement', 15, [['energy', 'Energy & Enthusiasm', 34], ['questions', 'Audience Prompts & Questions', 33], ['stories', 'Stories & Relatable Examples', 33]]),
+            ],
+            'custom' => [
+                ['id' => 'visual-aids', 'name' => 'Use of visual aids', 'description' => 'Slides are clear, readable, and support the argument.', 'weight' => 10],
+            ],
+        ];
     }
 
     /**

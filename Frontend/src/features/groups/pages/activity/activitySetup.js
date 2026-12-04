@@ -1,12 +1,6 @@
-// FRONTEND ONLY: starting values and helpers for the "Create a group activity" wizard.
-// The Units, criteria and sample material below are placeholders. Replace them with data
-// from the backend (the group's Units, the default rubric, the uploaded file) later.
-
-export const UNITS = [
-    { id: 'bsit-4a', name: 'BSIT 4-A', memberCount: 12, coach: 'Rina Villanueva', coHost: 'Alex Reyes' },
-    { id: 'bscs-4b', name: 'BSCS 4-B', memberCount: 10, coach: 'Marco Dela Cruz', coHost: 'Alex Reyes' },
-    { id: 'speech-club', name: 'Speech Club Officers', memberCount: 6, coach: 'Rina Villanueva', coHost: null },
-];
+// Starting values and helpers for the "Create a group activity" wizard.
+// The group's Units come from getActivitySetup() and the activity is saved with createActivity()
+// (activities.api.js). DEFAULT_PILLARS is Khameo's default rubric; the server checks the same totals.
 
 export const TIME_LIMITS = [5, 10, 15, 20, 30, 45, 60];
 
@@ -189,8 +183,8 @@ export const DEFAULT_CUSTOM = [
     },
 ];
 
-export const SAMPLE_FILE = { name: 'KHAMEO_14_Slide_Defense_Presentation.pptx', slides: 14 };
-
+// Sample sections still used by the Real Time Rehearsal mock (features/rehearsal/setup/setup.api.js).
+// Groups doesn't use them: a group activity's sections come from its uploaded deck.
 export const SAMPLE_SECTIONS = [
     { id: 1, title: 'Introduction', from: 1, to: 2, minutes: 2 },
     { id: 2, title: 'Problem and objectives', from: 3, to: 4, minutes: 3 },
@@ -199,35 +193,75 @@ export const SAMPLE_SECTIONS = [
     { id: 5, title: 'Conclusion', from: 13, to: 14, minutes: 3 },
 ];
 
-/** A fresh copy of the wizard's starting values. */
+/** "YYYY-MM-DD" for a Date, in the browser's time zone. */
+function localDate(date) {
+    const pad = (number) => String(number).padStart(2, '0');
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+/** A fresh, empty activity. Opens now and is due in a week by default. */
 export function createInitialActivity() {
+    const tomorrow = new Date(Date.now() + 86400000);
+    const nextWeek = new Date(Date.now() + 7 * 86400000);
+
     return {
-        title: 'Persuasive speech · Round 2',
-        instructions:
-            'Deliver a 5-minute persuasive speech on a campus issue. Use at least 3 slides. Only your submitted take is evaluated, so rehearse in Solo Practice first.',
+        title: '',
+        instructions: '',
         timeLimit: 5,
-        unitIds: ['bsit-4a', 'bscs-4b'],
+        unitIds: [],
         pillars: structuredClone(DEFAULT_PILLARS),
         custom: structuredClone(DEFAULT_CUSTOM),
         delivery: { method: 'guided', goal: 'visual' },
         content: {
             provider: 'host',
-            file: SAMPLE_FILE,
-            sections: structuredClone(SAMPLE_SECTIONS),
+            // The uploaded material: { id, name, slides }.
+            file: null,
+            sections: [],
             topic: '',
             questions: [],
         },
         schedule: {
-            release: 'scheduled',
-            releaseDate: '2026-11-09',
+            release: 'now',
+            releaseDate: localDate(tomorrow),
             releaseTime: '07:00',
-            dueDate: '2026-11-13',
+            dueDate: localDate(nextWeek),
             dueTime: '23:59',
             attempts: 2,
         },
-        saveAsTemplate: true,
+        saveAsTemplate: false,
         notify: ['1 hour before'],
     };
+}
+
+/**
+ * Splits a deck into up to 5 equal sections, sharing the time limit between them.
+ * 14 slides, 5 minutes → Slides 1–3, 4–6, 7–9, 10–12, 13–14, about a minute each.
+ */
+export function splitIntoSections(slides, timeLimit) {
+    const total = Math.max(slides || 1, 1);
+    const count = Math.min(5, total);
+    const size = Math.ceil(total / count);
+    const sections = [];
+
+    for (let from = 1; from <= total; from += size) {
+        const to = Math.min(from + size - 1, total);
+        sections.push({ id: from, title: `Slides ${from}–${to}`, from, to, minutes: 1 });
+    }
+
+    const minutes = Math.max(1, Math.floor(timeLimit / sections.length));
+    return sections.map((section) => ({ ...section, minutes }));
+}
+
+/** An ISO date-time from the wizard's local date and time fields. */
+export function toIso(date, time) {
+    return new Date(`${date}T${time || '00:00'}`).toISOString();
+}
+
+/** The wizard's local { date, time } for an ISO date-time. */
+export function fromIso(value) {
+    const date = new Date(value);
+    const pad = (number) => String(number).padStart(2, '0');
+    return { date: localDate(date), time: `${pad(date.getHours())}:${pad(date.getMinutes())}` };
 }
 
 /** Sum of the pillar weights plus the custom criteria weights (should be 100). */

@@ -1,17 +1,17 @@
-// FRONTEND ONLY: step 1 of "Create a group activity". No backend calls.
+// Step 1 of "Create a group activity". `units` are the group's open Units (from getActivitySetup()).
 
 import { Check } from 'lucide-react';
 import { cn } from '../../../../../lib/utils';
 import ChoiceChip from '../../../components/ChoiceChip';
 import Panel from '../../../components/Panel';
-import { TIME_LIMITS, UNITS } from '../activitySetup';
+import { TIME_LIMITS } from '../activitySetup';
 
 const fieldClass =
     'w-full rounded-xl border border-divider bg-white px-4 py-3 text-sm text-ink outline-none placeholder:text-ink/40 focus:border-brand';
 
 /** Title, instructions, time limit, and which Units get the activity. */
-export default function BasicsStep({ activity, change }) {
-    const selectedUnits = UNITS.filter((unit) => activity.unitIds.includes(unit.id));
+export default function BasicsStep({ activity, change, units }) {
+    const selectedUnits = units.filter((unit) => activity.unitIds.includes(unit.id));
     const memberTotal = selectedUnits.reduce((total, unit) => total + unit.memberCount, 0);
 
     function toggleUnit(unitId) {
@@ -62,8 +62,14 @@ export default function BasicsStep({ activity, change }) {
                 Tick every Unit that gets this activity. Each Unit gets its own copy and leaderboard.
             </p>
 
+            {units.length === 0 && (
+                <p className="mt-3 rounded-xl bg-accent-soft px-4 py-3 text-xs text-[#B84A0F]">
+                    This group has no open Units yet. Create one on the Units tab first.
+                </p>
+            )}
+
             <div className="mt-3 flex flex-col gap-2">
-                {UNITS.map((unit) => {
+                {units.map((unit) => {
                     const checked = activity.unitIds.includes(unit.id);
 
                     return (
@@ -92,7 +98,7 @@ export default function BasicsStep({ activity, change }) {
                             <span>
                                 <span className="block text-sm font-semibold text-ink">{unit.name}</span>
                                 <span className="block text-xs text-muted">
-                                    {unit.memberCount} members · Coach {unit.coach} ·{' '}
+                                    {unit.memberCount} members · {unit.coach ? `Coach ${unit.coach}` : 'no Coach yet'} ·{' '}
                                     {unit.coHost ? `Co-Host ${unit.coHost}` : 'no Co-Host yet'}
                                 </span>
                             </span>

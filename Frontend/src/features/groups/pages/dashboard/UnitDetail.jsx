@@ -1,4 +1,5 @@
-// One Unit's page (/groups/:groupId/units/:unitId): from getUnit() in units.api.js (docs/api-units.md section 3).
+// One Unit's page (/groups/:groupId/units/:unitId): from getUnit() in units.api.js (docs/api-units.md section 3),
+// with its activities and leaderboard.
 
 import { useCallback, useEffect, useState } from 'react';
 import { useOutletContext, useParams, useSearchParams } from 'react-router-dom';
@@ -7,7 +8,9 @@ import ConfirmDialog from '../../../../components/ui/ConfirmDialog';
 import { formatDay } from '../../../../lib/formatDate';
 import { cn } from '../../../../lib/utils';
 import useLoad from '../../../settings/useLoad';
+import ActivityCard from '../../components/ActivityCard';
 import ChangeUnitStaffModal from '../../components/ChangeUnitStaffModal';
+import { activityBar, activityDateLine, activityProgressText } from '../../components/activityStates';
 import Panel from '../../components/Panel';
 import Pill from '../../components/Pill';
 import UnitInviteModal from '../../components/UnitInviteModal';
@@ -87,8 +90,18 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
         setActionError('');
         try {
             const updated = await change();
-            if (updated) setUnit(updated);
-            else reload();
+            // PATCH and staff changes answer the Unit without its activities and leaderboard, so keep those.
+            if (updated) {
+                setUnit((current) => ({
+                    ...current,
+                    ...updated,
+                    members: current.members,
+                    activities: current.activities,
+                    leaderboard: current.leaderboard,
+                }));
+            } else {
+                reload();
+            }
         } catch {
             setActionError('That didn’t work. The page was refreshed; try again.');
             reload();
@@ -231,22 +244,42 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
                         <StaffList staff={unit.staff} onChange={() => setChangingStaff(true)} />
                     </>
                 )}
-                {view === 'activities' && (
-                    <Panel className="py-10 text-center">
-                        <p className="text-sm font-semibold text-ink">No activities for this Unit yet</p>
-                        <p className="mt-1 text-sm text-muted">Activities you assign to {unit.name} show up here.</p>
-                        <Button to={newActivityTo} size="sm" className="mt-4">
-                            Assign a new activity to this unit
-                        </Button>
-                    </Panel>
-                )}
-                {view === 'leaderboard' && (
-                    <Panel title="Leaderboard" subtitle="Ranked by average of graded activities. Rankings are for this Unit only.">
-                        <p className="mt-3 text-sm text-muted">
-                            No graded activities yet. The ranking appears once results are published.
-                        </p>
-                    </Panel>
-                )}
+                {view === 'activities' &&
+                    (unit.activities.length > 0 ? (
+                        <>
+                            <div className="grid grid-cols-3 gap-4">
+                                {unit.activities.map((activity) => (
+                                    <ActivityCard
+                                        key={activity.id}
+                                        activity={{
+                                            ...activity,
+                                            ...activityBar(activity),
+                                            date: activityDateLine(activity),
+                                            subtitle: activity.results_published ? 'Results published for this Unit' : unit.name,
+                                            progressText: activityProgressText(activity),
+                                        }}
+                                        action={
+                                            activity.state === 'scheduled'
+                                                ? { label: 'Edit', to: `/groups/${group.id}/activities/${activity.id}/setup` }
+                                                : { label: 'View', to: `/groups/${group.id}/activities/${activity.id}` }
+                                        }
+                                    />
+                                ))}
+                            </div>
+                            <Button to={newActivityTo} size="sm" className="self-start">
+                                Assign a new activity
+                            </Button>
+                        </>
+                    ) : (
+                        <Panel className="py-10 text-center">
+                            <p className="text-sm font-semibold text-ink">No activities for this Unit yet</p>
+                            <p className="mt-1 text-sm text-muted">Activities you assign to {unit.name} show up here.</p>
+                            <Button to={newActivityTo} size="sm" className="mt-4">
+                                Assign a new activity to this unit
+                            </Button>
+                        </Panel>
+                    ))}
+                {view === 'leaderboard' && <Leaderboard unit={unit} />}
             </div>
 
             <UnitInviteModal unit={inviting ? unit : null} onClose={() => setInviting(false)} />
@@ -256,7 +289,7 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
                 open={changingStaff}
                 onClose={() => setChangingStaff(false)}
                 onSaved={(updated) => {
-                    setUnit(updated);
+                    setUnit((current) => ({ ...current, staff: updated.staff }));
                     setChangingStaff(false);
                 }}
             />
@@ -331,6 +364,8 @@ function MemberList({ unit, onRemove }) {
                         <tr className="border-b border-divider text-left text-xs text-muted">
                             <th className="py-2 font-normal">Member</th>
                             <th className="py-2 font-normal">Joined</th>
+                            <th className="py-2 text-right font-normal">Done</th>
+                            <th className="py-2 text-right font-normal">Average</th>
                             <th className="py-2">
                                 <span className="sr-only">Actions</span>
                             </th>
@@ -341,7 +376,11 @@ function MemberList({ unit, onRemove }) {
                             <tr key={member.id} className="border-b border-divider last:border-b-0">
                                 <td className="py-3 text-ink">{member.name}</td>
                                 <td className="py-3 text-muted">{formatDay(member.joined_at)}</td>
-                                <td className="py-3 text-right">
+                                <td className="py-3 text-right text-ink tabular-nums">
+                                    {member.done} / {unit.activities.filter((activity) => activity.state !== 'scheduled').length}
+                                </td>
+                                <td className="py-3 text-right font-semibold text-ink tabular-nums">{member.average ?? '—'}</td>
+                                <td className="py-3 pl-4 text-right">
                                     <button
                                         type="button"
                                         onClick={() => onRemove(member)}
@@ -356,6 +395,40 @@ function MemberList({ unit, onRemove }) {
                 </table>
             ) : (
                 <p className="mt-3 text-sm text-muted">No Members yet. Share the Unit’s code to invite them.</p>
+            )}
+        </Panel>
+    );
+}
+
+/** Members ranked by the average of their published results. Staff aren't ranked. */
+function Leaderboard({ unit }) {
+    return (
+        <Panel title="Leaderboard" subtitle="Ranked by average of published results. Rankings are for this Unit only.">
+            {unit.leaderboard.length > 0 ? (
+                <table className="mt-3 w-full text-sm">
+                    <thead>
+                        <tr className="border-b border-divider text-left text-xs text-muted">
+                            <th className="w-12 py-2 font-normal">Rank</th>
+                            <th className="py-2 font-normal">Member</th>
+                            <th className="py-2 text-right font-normal">Graded</th>
+                            <th className="py-2 text-right font-normal">Average</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {unit.leaderboard.map((entry) => (
+                            <tr key={entry.member_id} className="border-b border-divider last:border-b-0">
+                                <td className={cn('py-2.5 font-semibold', entry.rank <= 3 ? 'text-accent' : 'text-muted')}>
+                                    {entry.rank}
+                                </td>
+                                <td className="py-2.5 text-ink">{entry.name}</td>
+                                <td className="py-2.5 text-right text-muted tabular-nums">{entry.graded}</td>
+                                <td className="py-2.5 text-right font-semibold text-ink tabular-nums">{entry.average}</td>
+                            </tr>
+                        ))}
+                    </tbody>
+                </table>
+            ) : (
+                <p className="mt-3 text-sm text-muted">No published results yet. The ranking appears once you publish them.</p>
             )}
         </Panel>
     );

@@ -59,6 +59,14 @@ taken in this group.
 `members[].id` and `staff[].id` are group membership ids. `requests` are the people who asked with this Unit's
 code; approve or decline them with `docs/api-groups.md` section 5.
 
+The GET (not the PATCH or staff answers) also has:
+- `members[].done` (activities submitted) and `members[].average` (of published final scores, or null)
+- `activities`: this Unit's activities, newest due date first, with `id`, `title`, `state`, `type`, `opens_at`,
+  `due_at`, `results_published` and this Unit's `expected`, `submitted`, `finalized`, `average`
+  (`docs/api-activities.md`)
+- `leaderboard`: `[{ "member_id", "name", "average", "graded", "rank" }]`, Members ranked by the average of their
+  published results (latest attempt per activity). Staff are never ranked.
+
 ## 4. `PATCH /api/groups/{id}/units/{unitId} { name?, description?, status? }`
 
 Send only what changes. Answers the UnitDetail.

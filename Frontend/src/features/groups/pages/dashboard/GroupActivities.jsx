@@ -1,33 +1,53 @@
-// FRONTEND ONLY: Activities page (/groups/:groupId/activities). Filters work on the sample data. No backend calls.
+// Activities (/groups/:groupId/activities) for the Primary Host: progress per Unit, then every activity,
+// from getActivities() in activities.api.js (docs/api-activities.md section 1).
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Search } from 'lucide-react';
+import { useOutletContext } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
 import { cn } from '../../../../lib/utils';
-import Pill from '../../components/Pill';
+import useLoad from '../../../settings/useLoad';
+import { getActivities } from '../../activities.api';
+import ActivityCard from '../../components/ActivityCard';
+import Panel from '../../components/Panel';
 import UnitCard from '../../components/UnitCard';
-
-// Pill colour and progress bar colour for each activity state.
-const STATES = {
-    scheduled: { label: 'Scheduled', tone: 'info', bar: 'bg-[#3756A6]' },
-    open: { label: 'Open', tone: 'success', bar: 'bg-[#4E9F84]' },
-    locked: { label: 'Locked', tone: 'warning', bar: 'bg-accent' },
-    published: { label: 'Published', tone: 'solid', bar: 'bg-brand' },
-};
+import { ACTIVITY_STATES, activityBar, activityDateLine, activityProgressText } from '../../components/activityStates';
+import { UNIT_STATUS, namesOrDash } from '../../components/unitStatus';
 
 const fieldClass =
     'h-10 rounded-xl border border-divider bg-white px-3 text-xs text-ink outline-none focus:border-brand';
 
 /** Progress per Unit, then every activity with State / Unit / search filters. */
 export default function GroupActivities() {
+    const { group } = useOutletContext();
     const [state, setState] = useState('all');
     const [unit, setUnit] = useState('all');
     const [query, setQuery] = useState('');
 
-    const activities = ACTIVITIES.filter(
+    const load = useCallback(() => getActivities(group.id), [group.id]);
+    const { data, loading, error, reload } = useLoad(load);
+
+    const base = `/groups/${group.id}`;
+
+    if (loading) {
+        return <div role="status" aria-label="Loading" className="h-[420px] animate-pulse rounded-card bg-divider/60" />;
+    }
+
+    if (error) {
+        return (
+            <Panel className="text-center">
+                <p className="text-sm font-semibold text-ink">Couldn’t load the activities.</p>
+                <Button variant="secondary" size="sm" className="mt-4" onClick={reload}>
+                    Try again
+                </Button>
+            </Panel>
+        );
+    }
+
+    const activities = data.activities.filter(
         (activity) =>
             (state === 'all' || activity.state === state) &&
-            (unit === 'all' || activity.unitIds.includes(unit)) &&
+            (unit === 'all' || activity.units.some((item) => String(item.id) === unit)) &&
             activity.title.toLowerCase().includes(query.trim().toLowerCase()),
     );
 
@@ -36,31 +56,37 @@ export default function GroupActivities() {
             <h2 className="text-2xl leading-tight text-ink">Activity progress by unit</h2>
             <p className="mt-1 text-xs text-muted">Oversee every unit. Open its activities or manage its members and requests.</p>
 
-            <div className="mt-4 grid grid-cols-3 gap-4">
-                {UNITS.map((item) => (
-                    <UnitCard
-                        key={item.id}
-                        unit={item}
-                        rows={[
-                            ['Members', item.memberCount],
-                            ['Coach', item.coach],
-                            ['Completion', `${item.completion}%`],
-                            ['Activities', `${item.openActivities} open`],
-                        ]}
-                        actions={
-                            <>
-                                {/* FRONTEND ONLY: no Unit screen yet. */}
-                                <Button variant="neutral" size="sm">
-                                    View unit
-                                </Button>
-                                <Button size="sm" onClick={() => setUnit(item.id)}>
-                                    View activities
-                                </Button>
-                            </>
-                        }
-                    />
-                ))}
-            </div>
+            {data.units.length > 0 ? (
+                <div className="mt-4 grid grid-cols-3 gap-4">
+                    {data.units.map((item) => (
+                        <UnitCard
+                            key={item.id}
+                            unit={{ ...item, status: UNIT_STATUS[item.status].label }}
+                            statusTone={UNIT_STATUS[item.status].tone}
+                            rows={[
+                                ['Members', item.member_count],
+                                ['Coach', namesOrDash(item.coaches)],
+                                ['Completion', item.completion === null ? '—' : `${item.completion}%`],
+                                ['Activities', `${item.open_activities} open`],
+                            ]}
+                            actions={
+                                <>
+                                    <Button to={`${base}/units/${item.id}`} variant="neutral" size="sm">
+                                        View unit
+                                    </Button>
+                                    <Button size="sm" onClick={() => setUnit(String(item.id))}>
+                                        View activities
+                                    </Button>
+                                </>
+                            }
+                        />
+                    ))}
+                </div>
+            ) : (
+                <p className="mt-4 rounded-card border border-dashed border-line bg-white px-6 py-8 text-center text-sm text-muted">
+                    No Units yet. Create one on the Units tab, then give it activities.
+                </p>
+            )}
 
             <div className="mt-6 flex gap-2">
                 <span className="grid h-10 place-items-center rounded-xl bg-accent-soft px-3.5 text-xs font-semibold text-[#B84A0F]">
@@ -74,7 +100,7 @@ export default function GroupActivities() {
                     className={fieldClass}
                 >
                     <option value="all">State: all</option>
-                    {Object.entries(STATES).map(([id, item]) => (
+                    {Object.entries(ACTIVITY_STATES).map(([id, item]) => (
                         <option key={id} value={id}>
                             {item.label}
                         </option>
@@ -88,8 +114,8 @@ export default function GroupActivities() {
                     className={fieldClass}
                 >
                     <option value="all">Unit: all</option>
-                    {UNITS.map((item) => (
-                        <option key={item.id} value={item.id}>
+                    {data.units.map((item) => (
+                        <option key={item.id} value={String(item.id)}>
                             {item.name}
                         </option>
                     ))}
@@ -111,10 +137,32 @@ export default function GroupActivities() {
                 </label>
             </div>
 
-            {activities.length > 0 ? (
+            {data.activities.length === 0 ? (
+                <div className="mt-4 rounded-card border border-dashed border-line bg-white px-6 py-12 text-center">
+                    <p className="text-sm font-semibold text-ink">No activities yet</p>
+                    <p className="mt-1 text-sm text-muted">Create one and give it to one or more Units.</p>
+                    <Button to={`${base}/activities/new`} size="sm" className="mt-4">
+                        New activity
+                    </Button>
+                </div>
+            ) : activities.length > 0 ? (
                 <div className="mt-4 grid grid-cols-3 gap-4">
                     {activities.map((activity) => (
-                        <ActivityCard key={activity.id} activity={activity} />
+                        <ActivityCard
+                            key={activity.id}
+                            activity={{
+                                ...activity,
+                                ...activityBar(activity),
+                                date: activityDateLine(activity),
+                                subtitle: activity.units.map((item) => item.name).join(', '),
+                                progressText: activityProgressText(activity),
+                            }}
+                            action={
+                                activity.state === 'scheduled'
+                                    ? { label: 'Edit', to: `${base}/activities/${activity.id}/setup` }
+                                    : { label: 'View', to: `${base}/activities/${activity.id}` }
+                            }
+                        />
                     ))}
                 </div>
             ) : (
@@ -125,157 +173,3 @@ export default function GroupActivities() {
         </>
     );
 }
-
-/** One activity: state and type, date, title, progress bar and its button. */
-function ActivityCard({ activity }) {
-    const state = STATES[activity.state];
-    const progress = Math.round((activity.done / activity.total) * 100);
-
-    return (
-        <article
-            className={cn(
-                'flex flex-col rounded-card border bg-white p-4',
-                activity.state === 'locked' ? 'border-accent/40' : 'border-divider',
-            )}
-        >
-            <div className="flex items-center gap-2">
-                <Pill tone={state.tone}>{state.label}</Pill>
-                <Pill>{activity.type}</Pill>
-                <span className="ml-auto truncate text-xs text-muted">{activity.date}</span>
-            </div>
-
-            <h3 className="mt-3 text-base leading-tight text-ink">{activity.title}</h3>
-            <p className="mt-1 text-xs text-muted">{activity.audience}</p>
-
-            <div className="mt-3 h-1.5 rounded-full bg-divider">
-                <div className={cn('h-full rounded-full', state.bar)} style={{ width: `${progress}%` }} />
-            </div>
-
-            <div className="mt-3 flex items-center justify-between gap-3">
-                <span className="text-xs text-ink">{activity.progressText}</span>
-                {/* FRONTEND ONLY: no activity screens yet. */}
-                <Button variant="neutral" size="sm">
-                    {activity.state === 'scheduled' ? 'Edit' : 'View'}
-                </Button>
-            </div>
-        </article>
-    );
-}
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: placeholder data for this page. Replace with the backend later.
-// ---------------------------------------------------------------------------
-
-const UNITS = [
-    {
-        id: 'bsit-4a',
-        name: 'BSIT 4-A',
-        code: 'AC-2210-4A',
-        status: 'Published',
-        memberCount: 12,
-        coach: 'Rina Villanueva',
-        coHost: 'Alex Reyes',
-        openActivities: 2,
-        completion: 88,
-    },
-    {
-        id: 'bscs-4b',
-        name: 'BSCS 4-B',
-        code: 'AC-2210-4B',
-        status: 'Published',
-        memberCount: 10,
-        coach: 'Marco Dela Cruz',
-        coHost: 'Alex Reyes',
-        openActivities: 2,
-        completion: 81,
-    },
-    {
-        id: 'speech-club',
-        name: 'Speech Club Officers',
-        code: 'AC-2210-SC',
-        ongoing: true,
-        status: 'Published',
-        memberCount: 6,
-        coach: 'Rina Villanueva',
-        coHost: null,
-        openActivities: 1,
-        completion: 92,
-    },
-];
-
-const ALL_UNIT_IDS = UNITS.map((unit) => unit.id);
-
-const ACTIVITIES = [
-    {
-        id: 1,
-        title: 'Persuasive speech · Round 2',
-        state: 'scheduled',
-        type: 'Guided · Memorized',
-        date: 'Opens Nov 9, 7:00 AM · locks Nov 13, 11:59 PM',
-        audience: 'All Units · Coaches of each Unit',
-        unitIds: ALL_UNIT_IDS,
-        done: 0,
-        total: 22,
-        progressText: 'Not open yet · 22 members',
-    },
-    {
-        id: 2,
-        title: 'Solution pitch',
-        state: 'locked',
-        type: 'Guided · Visual',
-        date: 'Closed Oct 28',
-        audience: 'BSIT 4-A · evaluated by Coach Rina',
-        unitIds: ['bsit-4a'],
-        done: 11,
-        total: 12,
-        progressText: '11 of 12 finalized',
-    },
-    {
-        id: 3,
-        title: 'Persuasive outline',
-        state: 'open',
-        type: 'Guided · Memorized',
-        date: 'Due Oct 28',
-        audience: 'All Units · Coaches of each Unit',
-        unitIds: ALL_UNIT_IDS,
-        done: 14,
-        total: 28,
-        progressText: '14 of 28 submitted',
-    },
-    {
-        id: 4,
-        title: 'Practice question round',
-        state: 'open',
-        type: 'Practice question',
-        date: 'Due Nov 4',
-        audience: 'All Units · Coach Marco and Coach Rina',
-        unitIds: ALL_UNIT_IDS,
-        done: 6,
-        total: 28,
-        progressText: '6 of 28 submitted',
-    },
-    {
-        id: 5,
-        title: 'Final speech',
-        state: 'open',
-        type: 'Guided · Memorized',
-        date: 'Due Oct 31',
-        audience: 'All Units · created by you',
-        unitIds: ALL_UNIT_IDS,
-        done: 3,
-        total: 28,
-        progressText: '3 of 28 submitted',
-    },
-    {
-        id: 6,
-        title: 'Informative speech',
-        state: 'published',
-        type: 'Guided · Visual',
-        date: 'Oct 21',
-        audience: 'All Units · Unit leaderboards published',
-        unitIds: ALL_UNIT_IDS,
-        done: 24,
-        total: 28,
-        progressText: '24 of 28 · results out',
-    },
-];

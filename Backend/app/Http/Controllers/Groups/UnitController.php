@@ -10,6 +10,7 @@ use App\Http\Resources\Groups\UnitResource;
 use App\Models\Group;
 use App\Models\GroupEvent;
 use App\Models\Unit;
+use App\Services\UnitStanding;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -51,12 +52,24 @@ class UnitController extends Controller
         return response()->json(UnitDetailResource::make($this->loadDetail($unit)), 201);
     }
 
-    /** GET /api/groups/{group}/units/{unit} */
-    public function show(Group $group, Unit $unit): JsonResponse
+    /** GET /api/groups/{group}/units/{unit}: the Unit, plus its activities and leaderboard. */
+    public function show(Group $group, Unit $unit, UnitStanding $standing): JsonResponse
     {
         Gate::authorize('manage', $group);
 
-        return response()->json(UnitDetailResource::make($this->loadDetail($unit)));
+        $detail = UnitDetailResource::make($this->loadDetail($unit))->resolve();
+        $standings = $standing->standings($unit);
+
+        // Each Member's activities done and published average.
+        $detail['members'] = collect($detail['members'])
+            ->map(fn (array $member) => [...$member, ...($standings['members'][$member['id']] ?? ['done' => 0, 'average' => null])])
+            ->all();
+
+        return response()->json([
+            ...$detail,
+            'activities' => $standing->activities($unit),
+            'leaderboard' => $standings['leaderboard'],
+        ]);
     }
 
     /** PATCH /api/groups/{group}/units/{unit} { name?, description?, status? } */

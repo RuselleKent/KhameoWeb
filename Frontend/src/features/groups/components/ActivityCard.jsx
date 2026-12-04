@@ -1,4 +1,4 @@
-// FRONTEND ONLY: one activity card. No backend calls.
+// One activity card. Each role's Activities page passes the card's lines and its button.
 
 import Button from '../../../components/ui/Button';
 import { cn } from '../../../lib/utils';
@@ -14,7 +14,7 @@ import Pill from './Pill';
  */
 export default function ActivityCard({ activity, editTo, onOpen, action }) {
     const state = ACTIVITY_STATES[activity.state];
-    const progress = Math.round((activity.done / activity.total) * 100);
+    const progress = activity.total ? Math.round((activity.done / activity.total) * 100) : 0;
     const scheduled = activity.state === 'scheduled';
 
     return (
@@ -50,7 +50,6 @@ export default function ActivityCard({ activity, editTo, onOpen, action }) {
                         Edit
                     </Button>
                 ) : (
-                    // FRONTEND ONLY: without `onOpen`, the activity results screen isn't built yet.
                     <Button onClick={onOpen} variant="neutral" size="sm">
                         View
                     </Button>

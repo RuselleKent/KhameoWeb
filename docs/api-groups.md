@@ -7,8 +7,8 @@ Status:
 - Every role view (private and public: Primary Host, Co-Host, Coach, Member) gets its group, its banner and
   its tabs from these endpoints. There is no frontend sample group data; sample rows come from the seeder.
 - **Built in Laravel** too: join with code (section 3), Members & hosts (section 4), join requests (section 5)
-  and the history table (section 6). Units are in `docs/api-units.md`.
-- Still mocked: create group, and the tabs not built yet (activities, announcements, analytics, settings).
+  and the history table (section 6). Units are in `docs/api-units.md`, activities in `docs/api-activities.md`.
+- Still mocked: create group, and the tabs not built yet (announcements, analytics, settings).
   They are built one at a time, starting with the private-group Primary Host.
 
 Conventions (JSON, Sanctum cookies, 401 / 403 / 422 shapes) are the same as in `docs/api-auth.md`.
@@ -22,7 +22,7 @@ A group can only be opened by its **active** members. Everyone else, including s
 ## Data
 
 **groups**: `id`, `name`, `description`, `privacy` (`private` | `public`), `kind` (`school` | `community`),
-`organization` (school groups), `status` (`active` | `deactivated`), `invite_code`, `invite_link_active`.
+`organization` (school groups), `status` (`active` | `deactivated`).
 
 **group_members**: one row per person per group. `role` is the person's role **in that group**
 (`primary_host` | `co_host` | `coach` | `member`), `status` is `active` | `suspended`, plus `joined_at`.
@@ -141,7 +141,7 @@ eight groups, one for every role view:
 
 | Group | Privacy | Your role |
 |---|---|---|
-| ACLC Speech Center | private | Primary Host (3 Units, 2 staff requests, 2 Unit requests) |
+| ACLC Speech Center | private | Primary Host (3 Units, 2 staff requests, 2 Unit requests, 5 activities with submissions) |
 | ACLC Debate Society | private | Co-Host |
 | Bulacan Speakers Guild | private | Coach |
 | ACLC Communication Arts | private | Member |
@@ -152,4 +152,5 @@ eight groups, one for every role view:
 
 Everyone else in them is a sample person with an `@sample.khameo.test` email and a random password, so nobody
 can log in as them. Running it again resets the same groups (same ids, same links) instead of adding new
-ones. Set `SEED_USER_EMAIL` in `.env` to skip the question.
+ones. The chosen account also becomes a verified Host (it's a Primary Host), which shows "Create group".
+Set `SEED_USER_EMAIL` in `.env` to skip the question.

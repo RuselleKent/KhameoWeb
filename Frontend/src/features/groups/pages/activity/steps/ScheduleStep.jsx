@@ -1,18 +1,18 @@
-// FRONTEND ONLY: step 5 of "Create a group activity". No backend calls.
+// Step 5 of "Create a group activity". `units` are the group's open Units (from getActivitySetup()).
 
 import { cn } from '../../../../../lib/utils';
 import ChoiceChip from '../../../components/ChoiceChip';
 import OptionCard from '../../../components/OptionCard';
 import Panel from '../../../components/Panel';
-import { ATTEMPT_OPTIONS, UNITS } from '../activitySetup';
+import { ATTEMPT_OPTIONS } from '../activitySetup';
 
 const fieldClass =
     'mt-1 h-11 w-full rounded-xl border border-divider bg-white px-3 text-sm text-ink outline-none focus:border-brand';
 
 /** When it opens, when it locks, how many takes, and who evaluates. */
-export default function ScheduleStep({ activity, change }) {
+export default function ScheduleStep({ activity, change, units: groupUnits }) {
     const { schedule } = activity;
-    const units = UNITS.filter((unit) => activity.unitIds.includes(unit.id));
+    const units = groupUnits.filter((unit) => activity.unitIds.includes(unit.id));
 
     function setSchedule(update) {
         change({ schedule: { ...schedule, ...update } });
@@ -79,7 +79,7 @@ export default function ScheduleStep({ activity, change }) {
                     {units.map((unit) => (
                         <li key={unit.id} className="grid grid-cols-[180px_1fr_auto] gap-4 px-4 py-3 text-sm">
                             <span className="font-semibold text-ink">{unit.name}</span>
-                            <span className="text-ink">Coach · {unit.coach}</span>
+                            <span className="text-ink">{unit.coach ? `Coach · ${unit.coach}` : 'No Coach yet'}</span>
                             <span className="text-xs text-muted">
                                 {unit.coHost ? `Co-Host ${unit.coHost} can also evaluate` : 'No Co-Host yet'}
                             </span>

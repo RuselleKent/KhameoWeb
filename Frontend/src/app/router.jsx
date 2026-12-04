@@ -76,6 +76,7 @@ import GroupAnalytics from '../features/groups/pages/dashboard/GroupAnalytics';
 import GroupSettings from '../features/groups/pages/dashboard/GroupSettings';
 import UnitDetail from '../features/groups/pages/dashboard/UnitDetail';
 import CreateActivity from '../features/groups/pages/activity/CreateActivity';
+import HostActivityDetail from '../features/groups/pages/dashboard/HostActivityDetail';
 import GroupFeed from '../features/groups/pages/member/GroupFeed';
 import MySubmissions from '../features/groups/pages/member/MySubmissions';
 import SubmissionDetail from '../features/groups/pages/member/SubmissionDetail';
@@ -269,6 +270,8 @@ export const router = createBrowserRouter([
                   { path: 'groups/join', element: <GroupsPage joining /> },
                   // "New activity" wizard. Outside GroupLayout so it has no banner or tabs.
                   { path: 'groups/:groupId/activities/new', element: <CreateActivity /> },
+                  // The same wizard, editing a scheduled activity.
+                  { path: 'groups/:groupId/activities/:activityId/setup', element: <CreateActivity /> },
                   // A Coach grading one submission. Also outside GroupLayout (full-width page, own breadcrumb).
                   { path: 'groups/:groupId/review/:submissionId', element: <EvaluateSubmission /> },
                   // One group's dashboard: GroupLayout shows the banner and tabs, each tab is its own page.
@@ -331,10 +334,21 @@ export const router = createBrowserRouter([
                         element: <PublicActivityEditor />,
                         handle: { crumb: 'Activities' },
                       },
-                      // Private group Member: one activity (UnitActivityDetail sets "Activities / <title>").
+                      // One activity: the Primary Host's page, or a private-group Member's (each sets "Activities / <title>").
                       {
                         path: 'activities/:activityId',
-                        element: <UnitActivityDetail />,
+                        element: (
+                          <RoleSwitch
+                            host={<HostActivityDetail />}
+                            cohost={<UnitActivityDetail />}
+                            coach={<UnitActivityDetail />}
+                            unitMember={<UnitActivityDetail />}
+                            member={<UnitActivityDetail />}
+                            publicHost={<UnitActivityDetail />}
+                            publicCohost={<UnitActivityDetail />}
+                            publicCoach={<UnitActivityDetail />}
+                          />
+                        ),
                         handle: { crumb: 'Activities' },
                       },
                       // Public group Primary Host and Co-Host: publish a Coach's activity, and one activity's slot board.

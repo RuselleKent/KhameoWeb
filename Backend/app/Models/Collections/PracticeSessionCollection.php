@@ -54,7 +54,8 @@ class PracticeSessionCollection extends Collection
      */
     public function streaks(CarbonImmutable $now): array
     {
-        $days = $this
+        // toBase(): from here on it's a plain list of date strings, not of sessions.
+        $days = $this->toBase()
             ->map(fn (PracticeSession $session) => $session->recorded_at->setTimezone($now->timezone)->toDateString())
             ->unique()
             ->sort()

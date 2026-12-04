@@ -12,6 +12,10 @@ use App\Http\Controllers\Auth\ResendVerificationCodeController;
 use App\Http\Controllers\Auth\ResetPasswordController;
 use App\Http\Controllers\Auth\VerifyEmailController;
 use App\Http\Controllers\GroupController;
+use App\Http\Controllers\Groups\ActivityController;
+use App\Http\Controllers\Groups\ActivityMaterialController;
+use App\Http\Controllers\Groups\ActivitySetupController;
+use App\Http\Controllers\Groups\ActivityStatusController;
 use App\Http\Controllers\Groups\JoinGroupController;
 use App\Http\Controllers\Groups\JoinRequestController;
 use App\Http\Controllers\Groups\StaffAssignmentController;
@@ -93,6 +97,19 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::delete('/units/{unit}/members/{member}', [UnitMemberController::class, 'destroy']);
             Route::get('/staff', [StaffAssignmentController::class, 'index']);
             Route::put('/staff', [StaffAssignmentController::class, 'update']);
+
+            // Activities (docs/api-activities.md)
+            Route::get('/activity-setup', [ActivitySetupController::class, 'show']);
+            Route::get('/activity-templates/{activityTemplate}', [ActivitySetupController::class, 'template']);
+            Route::delete('/activity-templates/{activityTemplate}', [ActivitySetupController::class, 'destroyTemplate']);
+            Route::post('/activity-materials', [ActivityMaterialController::class, 'store'])->middleware('throttle:20,1');
+            Route::get('/activities', [ActivityController::class, 'index']);
+            Route::post('/activities', [ActivityController::class, 'store']);
+            Route::get('/activities/{activity}', [ActivityController::class, 'show']);
+            Route::put('/activities/{activity}', [ActivityController::class, 'update']);
+            Route::post('/activities/{activity}/close', [ActivityStatusController::class, 'close']);
+            Route::post('/activities/{activity}/cancel', [ActivityStatusController::class, 'cancel']);
+            Route::post('/activities/{activity}/units/{unitId}/publish', [ActivityStatusController::class, 'publish'])->whereNumber('unitId');
         });
     });
 });

@@ -1,4 +1,4 @@
-// FRONTEND ONLY: group banner. No backend calls.
+// Group banner. The group comes from GroupLayout (getGroup() in groups.api.js).
 
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -6,6 +6,7 @@ import { GraduationCap, LogOut, Mic } from 'lucide-react';
 import Button from '../../../components/ui/Button';
 import ConfirmDialog from '../../../components/ui/ConfirmDialog';
 import GroupCover from './GroupCover';
+import SavedTemplatesModal from './SavedTemplatesModal';
 
 // Shown after the group details for these roles, e.g. "Public group · 248 members · You're a member".
 const ROLE_NOTES = {
@@ -25,6 +26,7 @@ const ROLE_NOTES = {
 export default function GroupHeader({ group, newActivityTo, showTemplates = false }) {
     const navigate = useNavigate();
     const [confirmLeave, setConfirmLeave] = useState(false);
+    const [showingTemplates, setShowingTemplates] = useState(false);
     const isMember = group.role === 'member';
     // Only the Primary Host and Co-Hosts create activities from the banner.
     const isHosting = group.role === 'host' || group.role === 'cohost';
@@ -76,8 +78,7 @@ export default function GroupHeader({ group, newActivityTo, showTemplates = fals
                         </Button>
                     )}
                     {isHosting && showTemplates && (
-                        // FRONTEND ONLY: the templates screen isn't built yet.
-                        <Button variant="neutral" size="sm">
+                        <Button variant="neutral" size="sm" onClick={() => setShowingTemplates(true)}>
                             Saved templates
                         </Button>
                     )}
@@ -88,6 +89,10 @@ export default function GroupHeader({ group, newActivityTo, showTemplates = fals
                     )}
                 </div>
             </div>
+
+            {showTemplates && (
+                <SavedTemplatesModal groupId={group.id} open={showingTemplates} onClose={() => setShowingTemplates(false)} />
+            )}
 
             <ConfirmDialog
                 open={confirmLeave}

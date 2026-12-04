@@ -1,5 +1,5 @@
-// FRONTEND ONLY: step 2 of "Create a group activity". Weights change on this screen only.
-// "Save as template" isn't connected to the backend yet.
+// Step 2 of "Create a group activity": pillar and factor weights, plus custom criteria. Saved with the activity;
+// the server checks the same totals. "Save as template" is on the Review step.
 
 import { useState } from 'react';
 import { ChevronDown, Plus } from 'lucide-react';
@@ -30,7 +30,6 @@ const CUSTOM_COLOR = 'bg-[#D7E5E2] text-ink';
 export default function CriteriaStep({ activity, change }) {
     const { pillars, custom } = activity;
     const [openPillar, setOpenPillar] = useState(null);
-    const [note, setNote] = useState('');
 
     const pillarSum = pillars.reduce((total, pillar) => total + pillar.weight, 0);
     const customSum = custom.reduce((total, item) => total + item.weight, 0);
@@ -56,7 +55,6 @@ export default function CriteriaStep({ activity, change }) {
 
     function resetToDefault() {
         change({ pillars: structuredClone(DEFAULT_PILLARS), custom: structuredClone(DEFAULT_CUSTOM) });
-        setNote('');
     }
 
     return (
@@ -75,16 +73,9 @@ export default function CriteriaStep({ activity, change }) {
                     {total !== 100 && ' · must add up to 100%'}
                 </span>
 
-                <div className="flex items-center gap-2">
-                    {note && <span className="text-xs text-muted">{note}</span>}
-                    <Button variant="neutral" size="sm" onClick={resetToDefault}>
-                        Reset to default
-                    </Button>
-                    {/* FRONTEND ONLY: templates aren't saved anywhere yet. */}
-                    <Button variant="neutral" size="sm" onClick={() => setNote('Template saved on this screen only.')}>
-                        Save as template
-                    </Button>
-                </div>
+                <Button variant="neutral" size="sm" onClick={resetToDefault}>
+                    Reset to default
+                </Button>
             </div>
 
             <div className="mt-4 flex h-8 overflow-hidden rounded-lg text-[11px] font-semibold">

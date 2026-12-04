@@ -1,16 +1,21 @@
-// FRONTEND ONLY: step 4 of "Create a group activity".
-// Picking a file only shows its name here; nothing is uploaded or split by AI yet.
+// Step 4 of "Create a group activity": the host's material (uploaded with uploadActivityMaterial()
+// in activities.api.js and split into equal sections), or the topic and questions of a practice round.
+// Splitting by topic with AI and writing questions with AI come with the Brain service.
 
 import { useState } from 'react';
 import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2, Upload } from 'lucide-react';
 import Button from '../../../../../components/ui/Button';
+import FieldError from '../../../../../components/ui/FieldError';
+import { getFieldErrors } from '../../../../../lib/apiErrors';
 import { cn } from '../../../../../lib/utils';
 import OptionCard from '../../../components/OptionCard';
 import Panel from '../../../components/Panel';
 import Pill from '../../../components/Pill';
+import { uploadActivityMaterial } from '../../../activities.api';
+import { splitIntoSections } from '../activitySetup';
 
 /** Material for Guided activities, or a topic and questions for Practice question. */
-export default function ContentStep({ activity, change }) {
+export default function ContentStep({ activity, change, groupId }) {
     const { content, delivery } = activity;
 
     function setContent(update) {
@@ -43,11 +48,11 @@ export default function ContentStep({ activity, change }) {
             {content.provider === 'host' ? (
                 <div className="grid grid-cols-[1fr_1.2fr] items-start gap-4">
                     <div className="flex flex-col gap-4">
-                        <UploadPanel content={content} setContent={setContent} />
+                        <UploadPanel groupId={groupId} timeLimit={activity.timeLimit} content={content} setContent={setContent} />
                         <Panel title="What happens next">
                             <ol className="mt-2 list-decimal pl-5 text-sm text-ink">
-                                <li>AI splits your material into sections by topic.</li>
-                                <li>You reorder the sections if you are not happy.</li>
+                                <li>Your slides are split into equal sections.</li>
+                                <li>Rename, reorder or remove sections until they match your talk.</li>
                                 <li>Your slides guide you while you rehearse, as if you were presenting.</li>
                             </ol>
                         </Panel>
@@ -66,32 +71,47 @@ export default function ContentStep({ activity, change }) {
     );
 }
 
-/** Drop area for the deck (PPTX or PDF). */
-function UploadPanel({ content, setContent }) {
-    function pickFile(event) {
+/** Drop area for the deck (PPTX or PDF). Uploads right away and splits the slides into sections. */
+function UploadPanel({ groupId, timeLimit, content, setContent }) {
+    const [uploading, setUploading] = useState(false);
+    const [error, setError] = useState('');
+
+    async function pickFile(event) {
         const file = event.target.files?.[0];
-        if (file) {
-            // FRONTEND ONLY: the slide count is unknown until the backend reads the file.
-            setContent({ file: { name: file.name, slides: null } });
+        event.target.value = '';
+        if (!file) return;
+
+        setUploading(true);
+        setError('');
+        try {
+            const material = await uploadActivityMaterial(groupId, file);
+            setContent({ file: material, sections: splitIntoSections(material.slides, timeLimit) });
+        } catch (uploadError) {
+            setError(getFieldErrors(uploadError).file ?? 'Couldn’t upload the file. Try again.');
+        } finally {
+            setUploading(false);
         }
     }
 
     return (
-        <Panel title="Upload the activity material" subtitle="PPTX or PDF, up to 50 slides and 25 MB.">
+        <Panel title="Upload the activity material" subtitle="PPTX or PDF, up to 50 MB.">
             <label className="mt-4 flex cursor-pointer flex-col items-center rounded-xl border-2 border-dashed border-line px-4 py-8 text-center hover:bg-canvas">
                 <Upload aria-hidden="true" className="size-6 text-ink" />
                 <span className="mt-2 text-sm font-semibold text-ink">Drop your file here</span>
                 <span className="text-xs text-muted">or choose one from your computer</span>
-                <input type="file" accept=".pptx,.pdf" onChange={pickFile} className="sr-only" />
+                <input type="file" accept=".pptx,.pdf" onChange={pickFile} disabled={uploading} className="sr-only" />
             </label>
 
-            {content.file && (
+            {uploading && <p className="mt-3 text-xs text-muted">Uploading…</p>}
+            {error && <FieldError className="mt-3">{error}</FieldError>}
+
+            {content.file && !uploading && (
                 <p className="mt-3 flex items-center justify-between gap-3 text-xs text-ink">
                     <span className="truncate">
                         {content.file.name}
                         {content.file.slides && ` · ${content.file.slides} slides`}
                     </span>
-                    <Pill tone="success">{content.file.slides ? 'Uploaded' : 'Selected'}</Pill>
+                    <Pill tone="success">Uploaded</Pill>
                 </p>
             )}
         </Panel>

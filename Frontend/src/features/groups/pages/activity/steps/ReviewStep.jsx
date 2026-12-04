@@ -1,5 +1,5 @@
-// FRONTEND ONLY: step 6 of "Create a group activity".
-// "Publish now" / "Schedule release" only finish the wizard on this screen; nothing is saved yet.
+// Step 6 of "Create a group activity": the summary, and "Publish now" / "Schedule release",
+// which saves the activity through CreateActivity's `onFinish` (createActivity() in activities.api.js).
 
 import { CalendarDays, Clock } from 'lucide-react';
 import Button from '../../../../../components/ui/Button';
@@ -7,15 +7,16 @@ import ChoiceChip from '../../../components/ChoiceChip';
 import OptionCard from '../../../components/OptionCard';
 import Panel from '../../../components/Panel';
 import Toggle from '../../../components/Toggle';
-import { NOTIFY_OPTIONS, UNITS, formatDateTime } from '../activitySetup';
+import FieldError from '../../../../../components/ui/FieldError';
+import { NOTIFY_OPTIONS, formatDateTime } from '../activitySetup';
 
 const fieldClass =
     'h-11 rounded-xl border border-divider bg-white px-3 text-sm text-ink outline-none focus:border-brand';
 
 /** A summary of the setup on the left, and how to release it on the right. */
-export default function ReviewStep({ activity, change, onEdit, onFinish }) {
+export default function ReviewStep({ activity, change, onEdit, onFinish, units: groupUnits, saving, saveError, editing }) {
     const { schedule, delivery, content } = activity;
-    const units = UNITS.filter((unit) => activity.unitIds.includes(unit.id));
+    const units = groupUnits.filter((unit) => activity.unitIds.includes(unit.id));
     const memberTotal = units.reduce((total, unit) => total + unit.memberCount, 0);
     const scheduled = schedule.release === 'scheduled';
 
@@ -137,8 +138,10 @@ export default function ReviewStep({ activity, change, onEdit, onFinish }) {
                         ))}
                     </div>
 
-                    <Button size="block" className="mt-5" onClick={onFinish}>
-                        {scheduled ? 'Schedule release' : 'Publish now'}
+                    {saveError && <FieldError className="mt-4">{saveError}</FieldError>}
+
+                    <Button size="block" className="mt-5" onClick={onFinish} loading={saving} loadingText="Saving…">
+                        {editing ? 'Save changes' : scheduled ? 'Schedule release' : 'Publish now'}
                     </Button>
                 </Panel>
             </div>
