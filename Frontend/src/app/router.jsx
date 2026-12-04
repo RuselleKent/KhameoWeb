@@ -45,6 +45,7 @@ import HomePage from '../features/home/pages/HomePage';
 import LibraryPage from '../features/library/pages/LibraryPage';
 import PracticeHome from '../features/practice/pages/PracticeHome';
 import PracticeMicCheck from '../features/practice/pages/PracticeMicCheck';
+import PracticeRecord from '../features/practice/pages/PracticeRecord';
 import PracticeSetupLayout from '../features/practice/setup/SetupLayout';
 import PracticeBasicsStep from '../features/practice/setup/steps/BasicsStep';
 import PracticeContentStep from '../features/practice/setup/steps/ContentStep';
@@ -415,9 +416,10 @@ export const router = createBrowserRouter([
                   },
                   // The microphone test after "Start now" (also /practice/demo-visual/mic-check, -memorized, -question).
                   { path: 'practice/:sessionId/mic-check', element: <PracticeMicCheck /> },
-                  // FRONTEND ONLY: not built yet. The recording room, new and edited templates, the full history,
-                  // comparing two attempts, and one session's report.
-                  { path: 'practice/:sessionId/record', element: <ComingSoonPage title="Recording room" /> },
+                  // The recording room after "Start recording" (Visual outlines, Memorized script or Practice question).
+                  { path: 'practice/:sessionId/record', element: <PracticeRecord /> },
+                  // FRONTEND ONLY: not built yet. New and edited templates, the full history, comparing two attempts,
+                  // and one session's report.
                   { path: 'practice/templates/new', element: <ComingSoonPage title="New template" /> },
                   { path: 'practice/templates/:templateId/edit', element: <ComingSoonPage title="Edit template" /> },
                   { path: 'practice/history', element: <ComingSoonPage title="Practice history" /> },

@@ -3,6 +3,9 @@
 Browser → Brain
     binary frames   raw PCM, 16-bit, mono, 16 kHz (about 100 ms each)
     {"type": "pause"} / {"type": "resume"} / {"type": "stop"}
+    {"type": "mark", "section": 2, "item": 4, "label": "Methods · Slide 5"}
+                    the speaker moved to another section, slide or question; saved with the recording time
+                    so scoring knows which words belong where (item is optional)
 Brain → Browser
     {"type": "ready", "run_id", "resumed", "recorded_ms", "transcription": bool}
     {"type": "interim", "text"}                       words that may still change
@@ -61,7 +64,7 @@ class LiveSession:
         self.make_transcriber = make_transcriber
         self.folder = Path(settings.recordings_dir) / _safe(run_id)
         self.transcript_path = self.folder / "transcript.json"
-        self.segments: list[dict] = _load(self.transcript_path)
+        self.segments, self.marks = _load(self.transcript_path)
         self.recorder: Recorder | None = None
         self.transcriber: Transcriber | None = None
         self.stream_started_at = 0.0  # recorder seconds when the current stream opened
@@ -160,7 +163,11 @@ class LiveSession:
                 return True
             return False
 
-        command = _command(message.get("text"))
+        payload = _payload(message.get("text"))
+        command = payload.get("type")
+        if command == "mark":
+            self._mark(payload)
+            return False
         if command == "stop":
             await self._send({"type": "state", "state": "saving"})  # the last words take ~2 s to settle
             return True
@@ -173,6 +180,14 @@ class LiveSession:
             await self._send({"type": "state", "state": "live"})
             await self._try_open_stream(announce=True)
         return False
+
+    def _mark(self, payload: dict) -> None:
+        section, item, label = payload.get("section"), payload.get("item"), payload.get("label", "")
+        if not isinstance(section, int) or section < 0 or not (item is None or isinstance(item, int)):
+            return  # ignore a broken marker rather than end the session
+        mark = {"at_ms": self.recorder.milliseconds, "section": section, "item": item, "label": str(label)[:120]}
+        self.marks.append(mark)
+        _save(self.transcript_path, self.segments, self.marks)
 
     async def _audio(self, pcm: bytes) -> None:
         """Records the chunk (always) and passes it to live transcription (when it's up)."""
@@ -268,7 +283,7 @@ class LiveSession:
         if event.kind == "final":
             segment = {"text": event.text, "language": event.language, "at_ms": self.recorder.milliseconds}
             self.segments.append(segment)
-            _save(self.transcript_path, self.segments)
+            _save(self.transcript_path, self.segments, self.marks)
             await self._send({"type": "final", **segment})
         else:
             await self._send({"type": "interim", "text": event.text})
@@ -303,23 +318,27 @@ class LiveSession:
             await self.websocket.close(code=1011)
 
 
-def _command(text: str | None) -> str | None:
+def _payload(text: str | None) -> dict:
     try:
-        return json.loads(text or "").get("type")
-    except (ValueError, AttributeError):
-        return None
+        payload = json.loads(text or "")
+    except ValueError:
+        return {}
+    return payload if isinstance(payload, dict) else {}
 
 
 def _safe(run_id: str) -> str:
     return "".join(character for character in run_id if character.isalnum() or character in "-_") or "run"
 
 
-def _load(path: Path) -> list[dict]:
+def _load(path: Path) -> tuple[list[dict], list[dict]]:
+    """The segments and marks saved so far (a reconnect continues them)."""
     try:
-        return json.loads(path.read_text())["segments"]
-    except (OSError, ValueError, KeyError):
-        return []
+        saved = json.loads(path.read_text())
+        return saved.get("segments", []), saved.get("marks", [])
+    except (OSError, ValueError, AttributeError):
+        return [], []
 
 
-def _save(path: Path, segments: list[dict]) -> None:
-    path.write_text(json.dumps({"segments": segments, "saved_at": int(time.time())}, ensure_ascii=False, indent=2))
+def _save(path: Path, segments: list[dict], marks: list[dict]) -> None:
+    content = {"segments": segments, "marks": marks, "saved_at": int(time.time())}
+    path.write_text(json.dumps(content, ensure_ascii=False, indent=2))

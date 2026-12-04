@@ -26,7 +26,7 @@ export const BRAIN_URL = (import.meta.env.VITE_BRAIN_URL ?? 'http://localhost:80
 /** GET /api/practice/sessions/{id} → Session. 404 when it doesn't exist or isn't yours. */
 export async function getPracticeSession(sessionId) {
     if (USE_MOCK) {
-        const session = readStore()[sessionId] ?? DEMO_SESSIONS[sessionId];
+        const session = mockSessionOf(sessionId);
         return session ? mock(session) : mockError(404);
     }
     const { data } = await api.get(`/api/practice/sessions/${sessionId}`);
@@ -65,6 +65,17 @@ export async function renewTicket(runId) {
 
 // ---- Mock helpers --------------------------------------------------------------
 // FRONTEND ONLY: the backend keeps this itself.
+
+/**
+ * A session the mock knows: one made by the setup (mock), or a demo. A demo id ending in "-fail"
+ * (demo-visual-fail) is the same demo whose evaluation fails, for testing (see report.api.js).
+ */
+export function mockSessionOf(sessionId) {
+    const saved = readStore()[sessionId];
+    if (saved) return saved;
+    const demo = DEMO_SESSIONS[sessionId.replace(/-fail$/, '')];
+    return demo ? { ...demo, id: sessionId } : null;
+}
 
 /** What createPracticeSession() (mock) saved, so the microphone test and recording room can open it. */
 export function rememberMockSession(session) {

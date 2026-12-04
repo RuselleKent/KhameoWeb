@@ -3,12 +3,31 @@
 // BACKEND: set USE_MOCK to false once the Laravel endpoints exist. The pages don't change.
 // The roles and audiences come from getPracticeRoles() in settings.api.js (the same list as Settings → Roles).
 
+import axios from 'axios';
 import api from '../../../lib/api';
-import { rememberMockSession } from '../live/live.api';
-import { SOLO_DEFAULT_PILLARS } from './setupDraft';
+import { BRAIN_URL, rememberMockSession } from '../live/live.api';
+import { loadDraft, SOLO_DEFAULT_PILLARS } from './setupDraft';
 
 // ---- Mock switch ---------------------------------------------------------------
 export const USE_MOCK = true;
+
+/**
+ * Where uploaded slides and scripts are read and split into sections:
+ * - 'mock':    sample sections, nothing leaves the browser.
+ * - 'brain':   your local Brain's dev routes (run it on port 8001): real sections and slide pictures.
+ * - 'laravel': Laravel, which stores the file and asks the Brain (the real setup).
+ * BACKEND: switch to 'laravel' once POST /api/practice/slides and /api/practice/scripts exist.
+ */
+export const UPLOADS_FROM = 'brain';
+
+/** Where AI practice questions are written: 'mock' (sample questions), 'brain' (your local Brain) or 'laravel'. */
+export const QUESTIONS_FROM = 'brain';
+
+// Reading a big deck and drawing its slides can take a while; after this the upload gives up.
+const UPLOAD_TIMEOUT_MS = 120_000;
+
+// The Brain gives the AI 30 seconds to write questions; a little more covers the trip there and back.
+const QUESTIONS_TIMEOUT_MS = 45_000;
 
 const MOCK_DELAY_MS = 500;
 
@@ -72,11 +91,14 @@ export async function deleteCriteriaTemplate(templateId) {
 /**
  * POST /api/practice/slides (multipart: file) →
  * { file: { id, name, kind: 'slides', slides }, slides: [{ id, number, title, image_url }],
- *   sections: [{ id, title, slideIds, script: '', points: [] }] }
- * The backend reads the slides and AI splits them into sections. 422: errors.file (type, size or over 50 slides).
+ *   sections: [{ id, title, slideIds, script: '', points: [] }], ai, warnings: [{ code, message }] }
+ * The backend reads the slides and AI splits them into sections. `ai` is false when the AI was down and the
+ * Brain split them by rules; `warnings` then says so. 422: errors.file (type, size, over 50 slides…).
+ * `signal` (an AbortSignal) cancels the upload.
  */
-export async function uploadSlides(file) {
-    if (USE_MOCK) {
+export async function uploadSlides(file, { signal } = {}) {
+    if (UPLOADS_FROM === 'brain') return fromBrainSlides(file, await brainUpload('slides', file, signal));
+    if (UPLOADS_FROM === 'mock') {
         const slides = SLIDE_TITLES.map((title, index) => ({
             id: `slide-${index + 1}`,
             number: index + 1,
@@ -91,24 +113,25 @@ export async function uploadSlides(file) {
             points: [],
         }));
         const uploaded = { id: `file-${Date.now()}`, name: file.name, kind: 'slides', slides: 14 };
-        uploadedFiles[uploaded.id] = uploaded;
-        return mock({ file: uploaded, slides, sections });
+        return mock({ file: uploaded, slides, sections, ai: true, warnings: [] });
     }
     const body = new FormData();
     body.append('file', file);
-    const { data } = await api.post('/api/practice/slides', body);
+    const { data } = await api.post('/api/practice/slides', body, { signal, timeout: UPLOAD_TIMEOUT_MS });
     return data;
 }
 
 /**
  * POST /api/practice/scripts (multipart: file) →
  * { file: { id, name, kind: 'script', words },
- *   sections: [{ id, title, script, points: [{ id, text }], slideIds: [] }] }
+ *   sections: [{ id, title, script, points: [{ id, text }], slideIds: [] }], ai, warnings: [{ code, message }] }
  * AI splits the script into sections (keeping your exact words, paragraphs split by a blank line) and picks
- * the key points of each. 422: errors.file.
+ * the key points of each; when the AI is down the Brain splits it by rules (`ai: false` and a warning).
+ * 422: errors.file. `signal` (an AbortSignal) cancels the upload.
  */
-export async function uploadScript(file) {
-    if (USE_MOCK) {
+export async function uploadScript(file, { signal } = {}) {
+    if (UPLOADS_FROM === 'brain') return fromBrainScript(file, await brainUpload('script', file, signal));
+    if (UPLOADS_FROM === 'mock') {
         const sections = SCRIPT_SECTIONS.map(([title, paragraphs, points], index) => ({
             id: `section-${index + 1}`,
             title,
@@ -118,33 +141,107 @@ export async function uploadScript(file) {
         }));
         const words = sections.reduce((sum, section) => sum + section.script.split(/\s+/).length, 0);
         const uploaded = { id: `file-${Date.now()}`, name: file.name, kind: 'script', words };
-        uploadedFiles[uploaded.id] = uploaded;
-        return mock({ file: uploaded, sections });
-        }
+        return mock({ file: uploaded, sections, ai: true, warnings: [] });
+    }
     const body = new FormData();
     body.append('file', file);
-    const { data } = await api.post('/api/practice/scripts', body);
+    const { data } = await api.post('/api/practice/scripts', body, { signal, timeout: UPLOAD_TIMEOUT_MS });
     return data;
 }
 
+// ---- Uploads through your local Brain (UPLOADS_FROM = 'brain') -------------------
+// FRONTEND ONLY: Laravel will do this mapping and give real ids. Errors keep Laravel's shape
+// ({ errors: { file: [...] } }), so the upload screen shows them the same way.
+
+async function brainUpload(kind, file, signal) {
+    const body = new FormData();
+    body.append('file', file);
+    const { data } = await axios.post(`${BRAIN_URL}/v1/dev/documents/${kind}`, body, {
+        signal,
+        timeout: UPLOAD_TIMEOUT_MS,
+    });
+    return data;
+}
+
+function fromBrainSlides(file, data) {
+    const stamp = Date.now();
+    const slides = data.slides.map((slide) => ({
+        id: `slide-${stamp}-${slide.number}`,
+        number: slide.number,
+        title: slide.title || `Slide ${slide.number}`,
+        image_url: slide.image_url ?? null,
+    }));
+    const sections = data.sections.map((section, index) => ({
+        id: `section-${stamp}-${index + 1}`,
+        title: section.title,
+        slideIds: slides.slice(section.first_slide - 1, section.last_slide).map((slide) => slide.id),
+        script: '',
+        points: [],
+    }));
+    return {
+        file: { id: `file-${stamp}`, name: file.name, kind: 'slides', slides: slides.length },
+        slides,
+        sections,
+        ai: data.ai,
+        warnings: data.warnings,
+    };
+}
+
+function fromBrainScript(file, data) {
+    const stamp = Date.now();
+    const sections = data.sections.map((section, index) => ({
+        id: `section-${stamp}-${index + 1}`,
+        title: section.title,
+        script: section.script,
+        points: section.points.map((text, pointIndex) => ({ id: `point-${stamp}-${index + 1}-${pointIndex + 1}`, text })),
+        slideIds: [],
+    }));
+    return {
+        file: { id: `file-${stamp}`, name: file.name, kind: 'script', words: data.words },
+        sections,
+        ai: data.ai,
+        warnings: data.warnings,
+    };
+}
+
 /**
- * POST /api/practice/questions { topic, description, count, audiences } →
- * { questions: [{ id, text, ai: true }], tries_left }
- * Each setup gets 3 tries. 429 when there are none left.
+ * POST /api/practice/questions { topic, description, audiences, count, avoid } →
+ * { questions: [{ id, text, hint, ai: true }], questions_left }
+ * The AI writes `count` new questions (and a hint for each) from the topic and description, without repeating
+ * `avoid` (the questions already on the list). Each setup can get 10 AI questions in all: the backend keeps the
+ * count and answers 429 when none are left, 503 when the AI is down (nothing is used up then).
+ * `left` is only for the 'mock' and 'brain' modes, where the browser keeps the count itself.
  */
-export async function generateQuestions(request) {
-    if (USE_MOCK) {
-        if (mockTriesLeft === 0) return mockError(429);
-        mockTriesLeft -= 1;
-        const start = (2 - mockTriesLeft) * 3;
-        const questions = Array.from({ length: request.count }, (_, index) => ({
-            id: `ai-${Date.now()}-${index}`,
-            text: QUESTION_POOL[(start + index) % QUESTION_POOL.length],
+export async function generateQuestions({ left, ...request }, { signal } = {}) {
+    if (QUESTIONS_FROM === 'brain') {
+        if (left < request.count) return mockError(429);
+        const { data } = await axios.post(`${BRAIN_URL}/v1/dev/questions`, request, {
+            signal,
+            timeout: QUESTIONS_TIMEOUT_MS,
+        });
+        const stamp = Date.now();
+        const questions = data.questions.map((question, index) => ({
+            id: `ai-${stamp}-${index}`,
+            text: question.text,
+            hint: question.hint,
             ai: true,
         }));
-        return mock({ questions, tries_left: mockTriesLeft });
+        return { questions, questions_left: left - questions.length };
     }
-    const { data } = await api.post('/api/practice/questions', request);
+    if (QUESTIONS_FROM === 'mock') {
+        if (left < request.count) return mockError(429);
+        const used = new Set(request.avoid);
+        const questions = QUESTION_POOL.filter((text) => !used.has(text))
+            .slice(0, request.count)
+            .map((text, index) => ({
+                id: `ai-${Date.now()}-${index}`,
+                text,
+                hint: 'Start with your main point, then give one example.',
+                ai: true,
+            }));
+        return mock({ questions, questions_left: left - questions.length });
+    }
+    const { data } = await api.post('/api/practice/questions', request, { signal, timeout: QUESTIONS_TIMEOUT_MS });
     return data;
 }
 
@@ -168,24 +265,25 @@ export async function createPracticeSession(payload) {
 // ---- Mock helpers --------------------------------------------------------------
 // FRONTEND ONLY: the backend keeps this itself.
 
-let mockTriesLeft = 3;
-
-
-// Uploaded files by id, so the mock session can show the material's name.
-const uploadedFiles = {};
 
 /** What GET /api/practice/sessions/{id} will answer (see live/live.api.js), made from the setup payload. */
 function toMockSession(id, payload) {
     const { delivery, content } = payload;
     const mode = delivery.method === 'practice' ? 'question' : delivery.goal === 'script' ? 'memorized' : 'visual';
-    const slideTitles = Object.fromEntries(SLIDE_TITLES.map((title, index) => [`slide-${index + 1}`, title]));
+    // The setup draft still holds the uploaded file and its slides (pictures included) until the session starts.
+    const draftContent = loadDraft()?.content;
+    const slides = draftContent?.slides ?? {};
+    const file = draftContent?.file;
     return {
         id,
         title: payload.title,
         estimated_minutes: payload.estimated_minutes,
         audiences: payload.audiences,
         mode,
-        material: mode === 'question' ? null : (uploadedFiles[content.file_id] ?? null),
+        material:
+            mode === 'question' || !file
+                ? null
+                : { name: file.name, kind: file.kind, slides: file.slides, words: file.words },
         sections:
             mode === 'question'
                 ? []
@@ -194,9 +292,9 @@ function toMockSession(id, payload) {
                       title: section.title,
                       slides: section.slide_ids.map((slideId) => ({
                           id: slideId,
-                          number: Number(slideId.split('-')[1]),
-                          title: slideTitles[slideId] ?? 'Slide',
-                          image_url: null,
+                          number: slides[slideId]?.number ?? 0,
+                          title: slides[slideId]?.title ?? 'Slide',
+                          image_url: slides[slideId]?.image_url ?? null,
                       })),
                       script: section.script,
                       points: section.points,
@@ -207,8 +305,8 @@ function toMockSession(id, payload) {
                 ? content.questions.map((question, index) => ({
                       id: `question-${index + 1}`,
                       text: question.text,
-                      // BACKEND: the AI writes a hint for each question (Phase 3).
-                      hint: 'Start with your main point, then give one example.',
+                      // AI questions come with a hint; your own have none ('').
+                      hint: question.hint,
                   }))
                 : [],
     };

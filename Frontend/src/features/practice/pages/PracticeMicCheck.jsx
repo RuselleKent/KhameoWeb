@@ -11,7 +11,7 @@ import Button from '../../../components/ui/Button';
 import Panel from '../../groups/components/Panel';
 import Pill from '../../groups/components/Pill';
 import SetupFooter from '../../rehearsal/setup/SetupFooter';
-import { VoiceCheck } from '../../rehearsal/setup/MicCheckPage';
+import VoiceCheck from '../../mic-test/VoiceCheck';
 import LoadState from '../../settings/components/LoadState';
 import useLoad from '../../settings/useLoad';
 import { checkBrain, getPracticeSession } from '../live/live.api';
@@ -31,8 +31,6 @@ export default function PracticeMicCheck() {
     const navigate = useNavigate();
     const load = useCallback(() => getPracticeSession(sessionId), [sessionId]);
     const { data: session, loading, error, reload } = useLoad(load);
-    // Bumping this asks for the microphone again and records a new test clip.
-    const [attempt, setAttempt] = useState(0);
     const [heard, setHeard] = useState(false);
     const [deviceId, setDeviceId] = useState('');
     const [brain, setBrain] = useState({ checking: true, reachable: false, transcription: false });
@@ -83,13 +81,7 @@ export default function PracticeMicCheck() {
                 <LoadState loading={loading} error={error} onRetry={reload}>
                     {session && (
                         <div className="grid grid-cols-[1fr_340px] items-start gap-4">
-                            <VoiceCheck
-                                key={attempt}
-                                initialDeviceId={deviceId}
-                                onRepeat={() => setAttempt((count) => count + 1)}
-                                onHeard={setHeard}
-                                onDevice={setDeviceId}
-                            />
+                            <VoiceCheck onHeard={setHeard} onDevice={setDeviceId} />
                             <aside className="space-y-4">
                                 <SessionSummary session={session} />
                                 <BrainStatus brain={brain} onRetry={recheck} />
@@ -185,6 +177,6 @@ function materialLabel(material) {
 function readyHint(session, heard, brain) {
     if (!session) return '';
     if (!brain.checking && !brain.reachable) return 'We can’t reach the recording service yet.';
-    if (!heard) return 'Read the sentence out loud to finish the check.';
+    if (!heard) return 'Do the microphone test to continue.';
     return `All set? Estimated time: ${formatDuration(session.estimated_minutes).toLowerCase()}.`;
 }

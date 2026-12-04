@@ -7,6 +7,8 @@ it never talks to the database directly.
     POST /v1/dev/ticket       local only: make a live-session ticket for testing
     POST /v1/dev/gemini       local only: ask Gemini one tiny question to prove the key and model work
     GET  /v1/dev/live         local only: a test page for live transcription
+    POST /v1/documents/…      slides or a script in, sections out (see app/documents/routes.py)
+    POST /v1/questions        practice questions with hints from a topic and description (see app/questions.py)
 
 Run it: uvicorn app.main:app --reload --port 8001   (try it at http://localhost:8001/docs)
 """
@@ -17,13 +19,17 @@ from typing import Callable
 
 from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 from app import llm
 from app.auth import make_ticket, read_ticket, require_api_key, TicketError
 from app.config import Settings, get_settings
+from app.documents.readers import DocumentError
+from app.documents.routes import router as documents_router
 from app.live.session import LiveSession
+from app.questions import router as questions_router
 from app.live.test_page import PAGE
 from app.live.transcriber import Transcriber, gemini_transcriber
 
@@ -45,6 +51,14 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="KHAMEO Brain", version="0.1.0", lifespan=lifespan)
 
+# The frontend calls /health (and /v1/dev/… locally) straight from the browser.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=get_settings().allowed_origins,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
+)
+
 
 # ---- Errors, in the same shape as Laravel's, so Laravel can pass them on ----
 
@@ -61,6 +75,11 @@ async def validation_error(_: Request, error: RequestValidationError) -> JSONRes
         name = ".".join(str(part) for part in item["loc"] if part not in ("body", "query"))
         fields.setdefault(name or "request", []).append(item["msg"])
     return JSONResponse(status_code=422, content={"message": "Some fields are invalid.", "errors": fields})
+
+
+@app.exception_handler(DocumentError)
+async def document_error(_: Request, error: DocumentError) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"message": error.message, "errors": {"file": [error.message]}})
 
 
 @app.exception_handler(llm.LLMUnavailable)
@@ -135,6 +154,11 @@ async def dev_gemini() -> dict:
         GeminiCheck,
     )
     return answer.model_dump()
+
+
+app.include_router(documents_router)
+
+app.include_router(questions_router)
 
 
 # ---- Live transcription ----
