@@ -1,4 +1,6 @@
 // Layout for every group dashboard page. Loads the group from getGroup() in groups.api.js (docs/api-groups.md).
+// Before the tabs it shows what needs you first: the welcome screen (until you agree), an ownership transfer
+// waiting for your answer, and a pending deletion.
 
 import { useCallback, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatches, useParams } from 'react-router-dom';
@@ -6,6 +8,9 @@ import Button from '../../../components/ui/Button';
 import { cn } from '../../../lib/utils';
 import useLoad from '../../settings/useLoad';
 import { getGroup } from '../groups.api';
+import { WelcomeCard } from '../pages/public-host/PublicHostWelcomeScreen';
+import { acceptTransfer, agreeToWelcome, declineTransfer } from '../settings.api';
+import { formatLongDate } from '../../home/dates';
 import GroupHeader from './GroupHeader';
 
 // One tab per page. `to` is added to /groups/:groupId.
@@ -91,7 +96,7 @@ export default function GroupLayout() {
     const base = `/groups/${groupId}`;
 
     const loadGroup = useCallback(() => getGroup(groupId), [groupId]);
-    const { data: group, loading, error, reload } = useLoad(loadGroup);
+    const { data: group, setData: setGroup, loading, error, reload } = useLoad(loadGroup);
 
     if (loading) {
         return <div role="status" aria-label="Loading" className="h-[220px] animate-pulse rounded-card bg-divider/60" />;
@@ -123,6 +128,11 @@ export default function GroupLayout() {
         );
     }
 
+    // The welcome screen comes first: members enter the group from it.
+    if (group.welcome) {
+        return <WelcomeGate group={group} onEntered={() => setGroup({ ...group, welcome: null })} />;
+    }
+
     const tabs = TABS[group.role] ?? TABS.host;
 
     return (
@@ -144,6 +154,14 @@ export default function GroupLayout() {
                     </>
                 )}
             </nav>
+
+            {group.deletesAt && (
+                <p className="mb-4 rounded-xl bg-[#FBE4E2] px-4 py-3 text-xs text-danger">
+                    This group will be deleted on {formatLongDate(group.deletesAt)}. The Primary Host can cancel it in
+                    History & settings → Danger zone.
+                </p>
+            )}
+            {group.transferForMe && <TransferRequest group={group} onAnswered={reload} />}
 
             <GroupHeader
                 group={group}
@@ -174,7 +192,7 @@ export default function GroupLayout() {
             </nav>
 
             <div className="mt-4">
-                <Outlet context={{ group, setPageCrumb }} />
+                <Outlet context={{ group, setPageCrumb, reloadGroup: reload }} />
             </div>
         </section>
     );
@@ -183,4 +201,66 @@ export default function GroupLayout() {
 /** True when a tab should look selected on another page too (`alsoActiveOn`, e.g. Overview on "My progress"). */
 function isAlsoActive(tab, pathname, base) {
     return (tab.alsoActiveOn ?? []).some((path) => pathname.startsWith(`${base}/${path}`));
+}
+
+/** The group's welcome screen, before a member's first visit (and again after the rules change, if asked). */
+function WelcomeGate({ group, onEntered }) {
+    const [entering, setEntering] = useState(false);
+    const [failed, setFailed] = useState(false);
+
+    async function enter() {
+        setEntering(true);
+        setFailed(false);
+        try {
+            await agreeToWelcome(group.id);
+            onEntered();
+        } catch {
+            setFailed(true);
+            setEntering(false);
+        }
+    }
+
+    return (
+        <section className="mx-auto max-w-[460px] py-10">
+            <title>{`${group.name} · Khameo`}</title>
+            <WelcomeCard welcome={group.welcome} group={group} interactive entering={entering} onEnter={enter} />
+            {failed && <p className="mt-3 text-center text-xs text-danger">Couldn’t enter the group. Try again.</p>}
+        </section>
+    );
+}
+
+/** "Alex asked you to become the Primary Host": accept or decline. */
+function TransferRequest({ group, onAnswered }) {
+    const [busy, setBusy] = useState(null);
+    const [failed, setFailed] = useState(false);
+    const transfer = group.transferForMe;
+
+    async function answer(kind) {
+        setBusy(kind);
+        setFailed(false);
+        try {
+            await (kind === 'accept' ? acceptTransfer(group.id, transfer.id) : declineTransfer(group.id, transfer.id));
+            onAnswered();
+        } catch {
+            setFailed(true);
+            setBusy(null);
+        }
+    }
+
+    return (
+        <div className="mb-4 flex items-center gap-4 rounded-xl border border-accent/30 bg-accent-soft px-4 py-3">
+            <div className="flex-1 text-sm text-ink">
+                <p className="font-semibold">{transfer.from} asked you to become the Primary Host of {group.name}.</p>
+                <p className="mt-0.5 text-xs text-muted">
+                    You’d run the group, its Units and its settings. {failed && 'That didn’t go through. Try again.'}
+                </p>
+            </div>
+            <Button variant="neutral" size="sm" disabled={Boolean(busy)} loading={busy === 'decline'} onClick={() => answer('decline')}>
+                Decline
+            </Button>
+            <Button size="sm" disabled={Boolean(busy)} loading={busy === 'accept'} onClick={() => answer('accept')}>
+                Accept
+            </Button>
+        </div>
+    );
 }

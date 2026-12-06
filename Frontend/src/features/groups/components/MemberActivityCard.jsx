@@ -1,4 +1,4 @@
-// FRONTEND ONLY: one activity card as a Member sees it. No backend calls.
+// One activity card as a public group shows it (built by publicActivityCards.js).
 
 import { Mic } from 'lucide-react';
 import Button from '../../../components/ui/Button';

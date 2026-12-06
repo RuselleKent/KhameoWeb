@@ -1,183 +1,135 @@
-// FRONTEND ONLY: a Member's Activities tab (first tab of a group they joined). Sample data, no backend calls.
+// Activities (/groups/:groupId, first tab) for a Member of a public group: the next thing due, their numbers,
+// the activities open now (join a slot, wait for one, or get notified) and past activities.
+// From public.api.js (docs/api-public-groups.md sections 1 and 3). Recording is Khameo's recorder (the Brain).
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { CalendarClock } from 'lucide-react';
+import { useOutletContext } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
+import { formatEventTime } from '../../../../lib/formatDate';
+import useLoad from '../../../settings/useLoad';
 import MemberActivityCard from '../../components/MemberActivityCard';
+import PageState from '../../components/PageState';
 import StatCard from '../../components/StatCard';
+import { memberCard } from '../../components/publicActivityCards';
+import { getPublicActivities, joinActivity, leaveActivity, setWatching } from '../../public.api';
 
-/**
- * What a Member sees first in a group: the next thing due, their numbers,
- * the activities open now (join, open or get notified) and past activities.
- */
 export default function MemberActivities() {
-    // FRONTEND ONLY: which activities you joined or asked to be notified about. Not saved anywhere.
-    const [joined, setJoined] = useState([]);
-    const [notified, setNotified] = useState([]);
+    const { group } = useOutletContext();
+    const load = useCallback(() => getPublicActivities(group.id), [group.id]);
+    const { data, setData, loading, error, reload } = useLoad(load);
 
-    // Applies what you clicked on this page to the sample cards.
-    function withYourChoices(activity) {
-        if (activity.id === 'lightning-talks' && joined.includes(activity.id)) {
-            const slot = activity.slots.taken + 1;
-            return {
-                ...activity,
-                status: { label: `Joined · Slot #${slot}`, tone: 'success' },
-                slots: { ...activity.slots, taken: slot, label: `${slot} of ${activity.slots.total} joined` },
-                footer: "You're in. Recording opens when it's published.",
-                action: { label: 'Joined', disabled: true },
-            };
-        }
-        if (activity.id === 'poetry-spoken-word' && notified.includes(activity.id)) {
-            return {
-                ...activity,
-                footer: "We'll let you know when it opens",
-                action: { label: 'Notifying you', variant: 'neutral' },
-            };
-        }
-        return activity;
-    }
+    return (
+        <PageState loading={loading} error={error} onRetry={reload} label="the activities">
+            {data && <ActivitiesView group={group} activities={data.activities} setData={setData} reload={reload} />}
+        </PageState>
+    );
+}
 
-    // FRONTEND ONLY: "Join activity" and "Notify me" only change this page. Opening an activity isn't built yet.
-    function handleAction(activity) {
-        if (activity.id === 'lightning-talks') {
-            setJoined((ids) => [...ids, activity.id]);
-        } else if (activity.id === 'poetry-spoken-word') {
-            setNotified((ids) =>
-                ids.includes(activity.id) ? ids.filter((id) => id !== activity.id) : [...ids, activity.id],
-            );
+function ActivitiesView({ group, activities, setData, reload }) {
+    const [busyId, setBusyId] = useState(null);
+    const [actionError, setActionError] = useState('');
+    const base = `/groups/${group.id}`;
+
+    const current = activities.filter((activity) => ['open', 'scheduled'].includes(activity.state)).sort((a, b) => a.due_at.localeCompare(b.due_at));
+    const past = activities.filter((activity) => ['locked', 'published'].includes(activity.state));
+    const dueNext = current.find((activity) => activity.state === 'open' && activity.my.slot_number && !activity.my.submission_id);
+
+    const mine = activities.filter((activity) => activity.my.slot_number);
+    const submitted = activities.filter((activity) => activity.my.submission_id);
+    const stats = [
+        { label: 'Submitted', value: `${submitted.length} of ${mine.length}`, note: 'Activities you joined' },
+        { label: 'Open now', value: activities.filter((activity) => activity.state === 'open').length, note: 'Join to take a slot' },
+        { label: 'Waitlists', value: activities.filter((activity) => activity.my.waiting_position).length, note: 'Waiting for a slot' },
+        { label: 'In the Feed', value: past.filter((activity) => activity.my.submission_id && activity.state === 'published').length, note: 'Your published takes', highlight: true },
+    ];
+
+    async function act(activity, kind) {
+        setBusyId(activity.id);
+        setActionError('');
+        try {
+            if (kind === 'join') {
+                const updated = await joinActivity(group.id, activity.id);
+                setData((data) => ({ ...data, activities: data.activities.map((item) => (item.id === activity.id ? updated : item)) }));
+                return;
+            }
+            if (kind === 'leave') await leaveActivity(group.id, activity.id);
+            if (kind === 'watch' || kind === 'unwatch') await setWatching(group.id, activity.id, kind === 'watch');
+            reload();
+        } catch (failure) {
+            setActionError(failure.response?.data?.message ?? 'That didn’t work. Try again.');
+        } finally {
+            setBusyId(null);
         }
     }
 
     return (
         <div className="space-y-6">
-            <section className="flex items-center gap-4 rounded-card border border-accent/30 bg-accent-soft p-4">
-                <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-ink">
-                    <CalendarClock aria-hidden="true" className="size-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold text-[#B84A0F]">{DUE_NEXT.due}</p>
-                    <h2 className="mt-0.5 text-base leading-tight text-ink">{DUE_NEXT.title}</h2>
-                    <p className="mt-0.5 text-xs text-muted">{DUE_NEXT.note}</p>
-                </div>
-                {/* FRONTEND ONLY: the activity screen isn't built yet. */}
-                <Button variant="accent" size="sm">
-                    Open activity
-                </Button>
-            </section>
+            {dueNext && (
+                <section className="flex items-center gap-4 rounded-card border border-accent/30 bg-accent-soft p-4">
+                    <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-accent text-ink">
+                        <CalendarClock aria-hidden="true" className="size-5" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                        <p className="text-xs font-semibold text-[#B84A0F]">Due {formatEventTime(dueNext.due_at)}</p>
+                        <h2 className="mt-0.5 text-base leading-tight text-ink">
+                            {dueNext.title} · {dueNext.type}
+                        </h2>
+                        <p className="mt-0.5 text-xs text-muted">
+                            Slot #{dueNext.my.slot_number} is yours · {dueNext.my.attempts_used} of {dueNext.attempts} attempts used
+                        </p>
+                    </div>
+                </section>
+            )}
 
             <section aria-label="Your numbers" className="grid grid-cols-4 gap-4">
-                {STATS.map((stat) => (
+                {stats.map((stat) => (
                     <StatCard key={stat.label} {...stat} />
                 ))}
             </section>
 
+            {actionError && <p className="text-xs text-danger">{actionError}</p>}
+
             <section>
                 <h2 className="text-lg leading-tight text-ink">Open now</h2>
-                <p className="mt-1 text-xs text-muted">Join an activity to get a slot. You record once it opens.</p>
-                <div className="mt-3 grid grid-cols-3 gap-4">
-                    {OPEN_ACTIVITIES.map(withYourChoices).map((activity) => (
-                        <MemberActivityCard
-                            key={activity.id}
-                            activity={activity}
-                            onAction={() => handleAction(activity)}
-                        />
-                    ))}
-                </div>
+                <p className="mt-1 text-xs text-muted">Join an activity to get a slot. Only members who join see the prompt and record.</p>
+                {current.length > 0 ? (
+                    <div className="mt-3 grid grid-cols-3 gap-4">
+                        {current.map((activity) => {
+                            const card = memberCard(activity, base);
+                            return (
+                                <MemberActivityCard
+                                    key={activity.id}
+                                    activity={{ ...card, action: { ...card.action, disabled: card.action.disabled || busyId === activity.id } }}
+                                    onAction={card.action.kind ? () => act(activity, card.action.kind) : undefined}
+                                />
+                            );
+                        })}
+                    </div>
+                ) : (
+                    <p className="mt-3 rounded-card border border-dashed border-line bg-white px-6 py-8 text-center text-sm text-muted">
+                        Nothing open right now. New activities show up here.
+                    </p>
+                )}
             </section>
 
             <section>
                 <h2 className="text-lg leading-tight text-ink">Past activities</h2>
-                <p className="mt-1 text-xs text-muted">Your recordings, reactions and coach feedback.</p>
-                <div className="mt-3 grid grid-cols-3 gap-4">
-                    {PAST_ACTIVITIES.map((activity) => (
-                        // "View" opens your submission (relative link: submissions/:submissionId).
-                        <MemberActivityCard key={activity.id} activity={activity} />
-                    ))}
-                </div>
+                <p className="mt-1 text-xs text-muted">Your recordings, Claps and Coach feedback.</p>
+                {past.length > 0 ? (
+                    <div className="mt-3 grid grid-cols-3 gap-4">
+                        {past.map((activity) => (
+                            <MemberActivityCard key={activity.id} activity={memberCard(activity, base)} />
+                        ))}
+                    </div>
+                ) : (
+                    <p className="mt-3 text-sm text-muted">No past activities yet.</p>
+                )}
             </section>
+
+            <Button to={`${base}/submissions`} variant="neutral" size="sm">
+                All my submissions
+            </Button>
         </div>
     );
 }
-
-// FRONTEND ONLY: sample data below. Replace with the Member's activities from the backend.
-
-const DUE_NEXT = {
-    due: 'Due Friday, Oct 30 · 11:59 PM',
-    title: 'Storytelling Night · Question · 5:00',
-    note: 'Question · not graded · you have 1 draft attempt',
-};
-
-const STATS = [
-    { label: 'Submitted', value: '3 of 4', note: 'Activities this term' },
-    { label: 'Reactions received', value: '57', note: 'Across 3 activities' },
-    { label: 'Coach feedback', value: '3 received', note: 'Impromptu Monday' },
-    { label: 'Streak', value: '3 weeks', note: 'Keep it going', highlight: true },
-];
-
-const OPEN_ACTIVITIES = [
-    {
-        id: 'impromptu-monday',
-        title: 'Impromptu Monday',
-        type: 'Question · 3 questions',
-        status: { label: 'Joined · Slot #4', tone: 'success' },
-        prompt: '"Answer three surprise questions, one minute each."',
-        chips: ['Due Mon, Nov 2', '1:00 each', '15s think time'],
-        slots: { taken: 8, total: 12, label: '8 of 12 joined' },
-        footer: "You're in. Recording opens when it's published.",
-        action: { label: 'Opens Mon, Nov 2', disabled: true },
-    },
-    {
-        id: 'storytelling-night',
-        title: 'Storytelling Night',
-        type: 'Question · 1 prompt',
-        status: { label: 'Your draft · not submitted', tone: 'warning' },
-        prompt: '"Tell us about a time a stranger changed your day."',
-        chips: ['Due Thu, Oct 30', '5:00 to answer'],
-        slots: { taken: 12, total: 12, label: '12 of 12 · 3 waitlist' },
-        footer: 'Slot #7 is yours · 1 draft attempt',
-        action: { label: 'Open activity', variant: 'primary' },
-    },
-    {
-        id: 'lightning-talks',
-        title: 'Lightning Talks',
-        type: 'Question · 1 prompt',
-        status: { label: 'Open', tone: 'info' },
-        prompt: '"Teach us one thing you know well in two minutes."',
-        chips: ['Due Fri, Nov 6', '2:00 to answer'],
-        slots: { taken: 8, total: 20, label: '8 of 20 joined' },
-        footer: '12 slots left',
-        action: { label: 'Join activity', variant: 'primary' },
-    },
-    {
-        id: 'poetry-spoken-word',
-        title: 'Poetry & Spoken Word',
-        type: 'Question · 1 prompt',
-        status: { label: 'Opens Nov 13', tone: 'neutral' },
-        prompt: 'The prompt is shown to members who join once it opens.',
-        chips: ['Due Fri, Nov 13', '4:00 to answer'],
-        slots: { taken: 0, total: 15, label: '15 slots planned' },
-        footer: "Slots open when it's published",
-        action: { label: 'Notify me' },
-    },
-];
-
-const PAST_ACTIVITIES = [
-    {
-        id: 'impromptu-monday-oct-21',
-        title: 'Impromptu Monday · Oct 21',
-        type: 'Question · 3 questions',
-        status: { label: 'Feedback received', tone: 'success' },
-        chips: ['Published', '86 reactions', 'Slot #3'],
-        footer: 'Coach feedback from Andrea Lim',
-        action: { label: 'View', to: 'submissions/impromptu-monday-oct-21' },
-    },
-    {
-        id: 'persuasive-minute',
-        title: 'Persuasive Minute',
-        type: 'Question · 1 prompt',
-        status: { label: 'Submitted', tone: 'neutral' },
-        chips: ['Closed Oct 14', '1:00 to answer', 'Slot #2'],
-        footer: '31 reactions',
-        action: { label: 'View', to: 'submissions/persuasive-minute' },
-    },
-];

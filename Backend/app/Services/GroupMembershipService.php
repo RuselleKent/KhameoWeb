@@ -46,15 +46,21 @@ class GroupMembershipService
     }
 
     /**
-     * Asks to join. Private groups always need the Primary Host's approval, so this makes (or reuses)
-     * a pending request.
+     * Asks to join: makes (or reuses) a pending request. A Unit's code lets them straight in when the group
+     * turned "Unit links need approval" off; then the request is approved at once by Khameo (no host).
      */
-    public function requestToJoin(User $user, Group $group, ?Unit $unit): GroupJoinRequest
+    public function requestToJoin(User $user, Group $group, ?Unit $unit, ?string $message = null): GroupJoinRequest
     {
-        return $group->joinRequests()->pending()->firstOrCreate(
+        $request = $group->joinRequests()->pending()->firstOrCreate(
             ['user_id' => $user->id],
-            ['unit_id' => $unit?->id, 'status' => GroupJoinRequest::STATUS_PENDING],
+            ['unit_id' => $unit?->id, 'status' => GroupJoinRequest::STATUS_PENDING, 'message' => $message],
         );
+
+        if ($unit && ! $group->setting('unit_links_need_approval')) {
+            $this->approve($request, null);
+        }
+
+        return $request->refresh();
     }
 
     /**
@@ -63,12 +69,12 @@ class GroupMembershipService
      *
      * @param  array<int>  $unitIds  only for staff requests
      */
-    public function approve(GroupJoinRequest $request, User $host, ?string $role = null, array $unitIds = []): GroupMember
+    public function approve(GroupJoinRequest $request, ?User $host, ?string $role = null, array $unitIds = []): GroupMember
     {
         return DB::transaction(function () use ($request, $host, $role, $unitIds) {
             $group = $request->group;
             $role = $request->isForStaff() ? $role : GroupMember::ROLE_MEMBER;
-            $unitIds = $request->isForStaff() ? $unitIds : [$request->unit_id];
+            $unitIds = $request->isForStaff() ? $unitIds : array_filter([$request->unit_id]);
 
             // Someone who left or was removed before gets their old row back.
             $membership = $group->members()->updateOrCreate(
@@ -80,8 +86,9 @@ class GroupMembershipService
             $request->decide(GroupJoinRequest::STATUS_APPROVED, $host);
 
             $unitNames = $group->units()->whereKey($unitIds)->pluck('name')->join(', ');
+            $into = $unitNames !== '' ? " into {$unitNames}" : '';
             $asRole = $request->isForStaff() ? ' as '.GroupMember::ROLE_LABELS[$role] : '';
-            $group->record($host, GroupEvent::TYPE_MEMBERS, 'Approved', $request->user->name, $this->placeOf($group, $request), " into {$unitNames}{$asRole}");
+            $group->record($host, GroupEvent::TYPE_MEMBERS, $host ? 'Approved' : 'Let in', $request->user->name, $this->placeOf($group, $request), "{$into}{$asRole}");
 
             return $membership;
         });
@@ -113,9 +120,27 @@ class GroupMembershipService
         });
     }
 
-    /** Where a request is handled: the Unit's page, or Members & hosts for staff. */
+    /** Where a request is handled: the Unit's page, Members & hosts for staff, or a public group's requests. */
     private function placeOf(Group $group, GroupJoinRequest $request): string
     {
+        if ($group->isPublic()) {
+            return $group->path('members/requests');
+        }
+
         return $request->isForStaff() ? $group->path('members') : $group->path("units/{$request->unit_id}");
+    }
+
+    /** Someone leaves the group themselves. They can ask to join again with a code. */
+    public function leave(GroupMember $membership): void
+    {
+        DB::transaction(function () use ($membership) {
+            $group = $membership->group;
+            $name = $membership->user->name;
+
+            $membership->units()->detach();
+            $membership->delete();
+
+            $group->record(null, GroupEvent::TYPE_MEMBERS, 'Left the group:', $name, $group->path('members'));
+        });
     }
 }

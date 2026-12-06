@@ -20,6 +20,7 @@ class JoinRequestResource extends JsonResource
             'name' => $this->user->name,
             'email' => $this->user->email,
             'unit' => $this->unit ? ['id' => $this->unit->id, 'name' => $this->unit->name] : null,
+            'message' => $this->message,
             'sent_at' => $this->created_at->toIso8601String(),
         ];
     }

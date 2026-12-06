@@ -5,8 +5,10 @@ Status: **built in Laravel**. Controllers in `Backend/app/Http/Controllers/Group
 tests in `Backend/tests/Feature/Groups/UnitsTest.php`. The frontend calls them from
 `Frontend/src/features/groups/units.api.js`.
 
-Conventions are the same as `docs/api-auth.md`. Every endpoint here is for the group's **Primary Host** only:
-other members get `403`, people outside the group `404`. A Unit id from another group answers `404`.
+Conventions are the same as `docs/api-auth.md`. Every endpoint here is for the group's **Primary Host**, except
+that Co-Hosts and Coaches may also read sections 1 and 3 for the Units they look after (`GET` answers only
+those Units, and `show` adds a `can` object with what they may do there). Other members get `403`, people
+outside the group `404`. A Unit id from another group answers `404`.
 
 ## Data
 

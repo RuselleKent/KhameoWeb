@@ -88,4 +88,28 @@ class UnitStanding
 
         return ['members' => $members, 'leaderboard' => $ranked];
     }
+
+    /**
+     * The best final scores in one activity for this Unit (each member's latest attempt),
+     * only once its results are published. [{ name, score }]
+     */
+    public function activityRanking(Unit $unit, int $activityId, ?int $limit = null): array
+    {
+        return DB::table('activity_submissions as s')
+            ->join('group_members as m', 'm.id', '=', 's.group_member_id')
+            ->join('users as u', 'u.id', '=', 'm.user_id')
+            ->join('activity_unit as au', function ($join) {
+                $join->on('au.activity_id', '=', 's.activity_id')->on('au.unit_id', '=', 's.unit_id');
+            })
+            ->where('s.activity_id', $activityId)
+            ->where('s.unit_id', $unit->id)
+            ->whereNotNull('au.results_published_at')
+            ->whereNotNull('s.final_score')
+            ->orderByDesc('s.final_score')
+            ->orderBy('u.name')
+            ->when($limit, fn ($query) => $query->limit($limit))
+            ->get(['m.id as member_id', 'u.name', 's.final_score as score'])
+            ->map(fn ($row) => ['member_id' => (int) $row->member_id, 'name' => $row->name, 'score' => (int) $row->score])
+            ->all();
+    }
 }

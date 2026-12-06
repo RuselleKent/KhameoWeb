@@ -73,10 +73,11 @@ it('lists Units with their members and staff', function () {
         ->assertJsonPath('archived_count', 0);
 });
 
-it('lets only the Primary Host manage Units', function () {
+it('lets only the Primary Host manage Units; staff see their own', function () {
     [$group, , , $coach] = hostedGroup();
 
-    $this->actingAs($coach)->getJson("/api/groups/{$group->id}/units")->assertForbidden();
+    $this->actingAs($coach)->getJson("/api/groups/{$group->id}/units")->assertOk()->assertJsonPath('units.0.name', 'BSIT 4-A');
+    $this->actingAs($coach)->postJson("/api/groups/{$group->id}/units", ['name' => 'New'])->assertForbidden();
     $this->actingAs(unitsTestUser('Outsider'))->getJson("/api/groups/{$group->id}/units")->assertNotFound();
 });
 

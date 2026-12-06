@@ -1,4 +1,5 @@
-// Members & hosts and join requests (docs/api-groups.md sections 4–5). Built in Laravel.
+// Members & hosts, join requests, and the Members tab of Co-Hosts and Coaches (docs/api-groups.md sections 4–5,
+// docs/api-members.md section 1). Built in Laravel.
 
 import api from '../../lib/api';
 
@@ -25,4 +26,13 @@ export async function approveJoinRequest(groupId, requestId, choice = {}) {
 /** POST /api/groups/{id}/join-requests/{requestId}/decline → 204. 409 when someone already handled it. */
 export async function declineJoinRequest(groupId, requestId) {
     await api.post(`/api/groups/${groupId}/join-requests/${requestId}/decline`);
+}
+/**
+ * GET /api/groups/{id}/members (Co-Host or Coach of a private group) →
+ * { can_approve, units: [{ id, name, code, members: [{ id, name, joined_at, done, total, average }],
+ *                          requests: [JoinRequest] }] }
+ */
+export async function getStaffMembers(groupId) {
+    const { data } = await api.get(`/api/groups/${groupId}/members`);
+    return data;
 }

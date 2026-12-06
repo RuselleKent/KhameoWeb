@@ -1,4 +1,4 @@
-// FRONTEND ONLY: no backend yet (the dates come from getSettingsSummary in privateSettings.api.js).
+// The dates come from getSettingsSummary in settings.api.js.
 // Left menu of a private group's History & settings. Danger zone and All history show once you open
 // Access and community (and stay while you're on them), like the design.
 
@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, useLocation, useParams } from 'react-router-dom';
 import { cn } from '../../../../lib/utils';
 import { formatShortDay } from '../../../home/dates';
-import { getSettingsSummary } from './privateSettings.api';
+import { getSettingsSummary } from '../../settings.api';
 
 const BASIC = [
     { to: '', label: 'Group profile', date: 'profile_updated_at' },

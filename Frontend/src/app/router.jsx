@@ -67,6 +67,7 @@ import ComingSoonPage from '../components/layout/ComingSoonPage';
 import GroupsPage from '../features/groups/pages/GroupsPage';
 import GroupLayout from '../features/groups/components/GroupLayout';
 import CreateGroupBasics from '../features/groups/pages/create/CreateGroupBasics';
+import CreateGroupDetails from '../features/groups/pages/create/CreateGroupDetails';
 import GroupHome from '../features/groups/pages/dashboard/GroupHome';
 import MembersAndHosts from '../features/groups/pages/dashboard/MembersAndHosts';
 import GroupUnits from '../features/groups/pages/dashboard/GroupUnits';
@@ -78,13 +79,12 @@ import UnitDetail from '../features/groups/pages/dashboard/UnitDetail';
 import CreateActivity from '../features/groups/pages/activity/CreateActivity';
 import HostActivityDetail from '../features/groups/pages/dashboard/HostActivityDetail';
 import GroupFeed from '../features/groups/pages/member/GroupFeed';
+import MemberActivities from '../features/groups/pages/member/MemberActivities';
 import MySubmissions from '../features/groups/pages/member/MySubmissions';
 import SubmissionDetail from '../features/groups/pages/member/SubmissionDetail';
 import RoleSwitch from '../features/groups/components/RoleSwitch';
 import CoHostUnits from '../features/groups/pages/dashboard/CoHostUnits';
-import CoHostActivities from '../features/groups/pages/dashboard/CoHostActivities';
-import CoHostAnnouncements from '../features/groups/pages/dashboard/CoHostAnnouncements';
-import CoachActivities from '../features/groups/pages/coach/CoachActivities';
+import StaffMembers from '../features/groups/pages/dashboard/StaffMembers';
 import EvaluateSubmission from '../features/groups/pages/coach/EvaluateSubmission';
 import UnitActivities from '../features/groups/pages/member/UnitActivities';
 import UnitActivityDetail from '../features/groups/pages/member/UnitActivityDetail';
@@ -263,16 +263,16 @@ export const router = createBrowserRouter([
                 children: [
                   { path: 'home', element: <HomePage /> },
                   { path: 'groups', element: <GroupsPage /> },
-                  // "Create group" step 1. Steps 2–5 aren't built yet; step 2 is a placeholder for now.
+                  // "Create group": basics, then school or community (which creates it).
                   { path: 'groups/new', element: <CreateGroupBasics /> },
-                  { path: 'groups/new/access', element: <ComingSoonPage title="Create group · Type and access" /> },
+                  { path: 'groups/new/details', element: <CreateGroupDetails /> },
                   // The Groups page with the "Join a group" pop-up open (invite links can add ?code=).
                   { path: 'groups/join', element: <GroupsPage joining /> },
                   // "New activity" wizard. Outside GroupLayout so it has no banner or tabs.
                   { path: 'groups/:groupId/activities/new', element: <CreateActivity /> },
                   // The same wizard, editing a scheduled activity.
                   { path: 'groups/:groupId/activities/:activityId/setup', element: <CreateActivity /> },
-                  // A Coach grading one submission. Also outside GroupLayout (full-width page, own breadcrumb).
+                  // Grading one submission (Coach, Co-Host or Primary Host). Also outside GroupLayout (full width, own breadcrumb).
                   { path: 'groups/:groupId/review/:submissionId', element: <EvaluateSubmission /> },
                   // One group's dashboard: GroupLayout shows the banner and tabs, each tab is its own page.
                   {
@@ -286,6 +286,8 @@ export const router = createBrowserRouter([
                         element: (
                           <RoleSwitch
                             host={<MembersAndHosts />}
+                            cohost={<StaffMembers />}
+                            coach={<StaffMembers />}
                             publicHost={<PublicHostMembers />}
                             publicCohost={<PublicHostMembers viewOnly />}
                             publicCoach={<PublicCoachMembers />}
@@ -317,9 +319,10 @@ export const router = createBrowserRouter([
                         element: (
                           <RoleSwitch
                             host={<GroupActivities />}
-                            cohost={<CoHostActivities />}
-                            coach={<CoachActivities />}
+                            cohost={<GroupActivities />}
+                            coach={<GroupActivities />}
                             unitMember={<UnitActivities />}
+                            member={<MemberActivities />}
                             publicHost={<PublicHostActivities />}
                             publicCohost={<PublicHostActivities />}
                             publicCoach={<PublicCoachActivities />}
@@ -334,19 +337,20 @@ export const router = createBrowserRouter([
                         element: <PublicActivityEditor />,
                         handle: { crumb: 'Activities' },
                       },
-                      // One activity: the Primary Host's page, or a private-group Member's (each sets "Activities / <title>").
+                      // One activity: the staff's page or a private-group Member's (each sets "Activities / <title>").
+                      // In a public group an activity opens on its slot board.
                       {
                         path: 'activities/:activityId',
                         element: (
                           <RoleSwitch
                             host={<HostActivityDetail />}
-                            cohost={<UnitActivityDetail />}
-                            coach={<UnitActivityDetail />}
+                            cohost={<HostActivityDetail />}
+                            coach={<HostActivityDetail />}
                             unitMember={<UnitActivityDetail />}
-                            member={<UnitActivityDetail />}
-                            publicHost={<UnitActivityDetail />}
-                            publicCohost={<UnitActivityDetail />}
-                            publicCoach={<UnitActivityDetail />}
+                            member={<MemberActivities />}
+                            publicHost={<PublicHostActivitySlots />}
+                            publicCohost={<PublicHostActivitySlots />}
+                            publicCoach={<PublicHostActivitySlots />}
                           />
                         ),
                         handle: { crumb: 'Activities' },
@@ -367,7 +371,8 @@ export const router = createBrowserRouter([
                         element: (
                           <RoleSwitch
                             host={<GroupAnnouncements />}
-                            cohost={<CoHostAnnouncements />}
+                            cohost={<GroupAnnouncements />}
+                            coach={<UnitAnnouncements />}
                             unitMember={<UnitAnnouncements />}
                           />
                         ),
@@ -377,7 +382,15 @@ export const router = createBrowserRouter([
                       { path: 'progress', element: <UnitProgress />, handle: { crumb: 'My progress' } },
                       {
                         path: 'analytics',
-                        element: <RoleSwitch host={<GroupAnalytics />} publicHost={<PublicHostAnalytics />} />,
+                        element: (
+                          <RoleSwitch
+                            host={<GroupAnalytics />}
+                            cohost={<GroupAnalytics />}
+                            coach={<GroupAnalytics />}
+                            publicHost={<PublicHostAnalytics />}
+                            publicCohost={<PublicHostAnalytics />}
+                          />
+                        ),
                         handle: { crumb: 'Analytics' },
                       },
                       {

@@ -1,4 +1,4 @@
-// FRONTEND ONLY: pop-up window. No backend calls.
+// Pop-up window.
 
 import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';

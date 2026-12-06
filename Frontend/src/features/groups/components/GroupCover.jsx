@@ -1,4 +1,4 @@
-// FRONTEND ONLY: decorative cover art. No backend calls.
+// A group's cover: its uploaded photo (`src`), or decorative cover art when it has none.
 
 import { MessagesSquare, Mic } from 'lucide-react';
 import { cn } from '../../../lib/utils';
@@ -18,11 +18,20 @@ const TONES = {
 };
 
 /**
- * Cover with soft shapes, used until groups can upload a cover photo.
- * Pass a height class, e.g. <GroupCover className="h-24" tone="navy" />.
+ * Pass a height class, e.g. <GroupCover src={group.coverUrl} className="h-24" tone="navy" />.
+ * `children` sit on top of it (e.g. a "Private group" label).
  */
-export default function GroupCover({ tone = 'teal', className, children }) {
+export default function GroupCover({ src, tone = 'teal', className, children }) {
     const { background, shape, Icon } = TONES[tone] ?? TONES.teal;
+
+    if (src) {
+        return (
+            <div className={cn('relative overflow-hidden bg-brand-dark', className)}>
+                <img src={src} alt="" className="absolute inset-0 size-full object-cover" />
+                {children}
+            </div>
+        );
+    }
 
     return (
         <div className={cn('relative overflow-hidden bg-linear-to-r', background, className)}>

@@ -1,4 +1,4 @@
-// FRONTEND ONLY: no backend yet (getHistory in privateSettings.api.js answers from sample data).
+// getHistory in settings.api.js (docs/api-group-settings.md section 6).
 // Settings / All history for a private group (/groups/:groupId/settings/history): every change, who made
 // it, and links to what it changed. Read-only. The filters and page are kept in the address (?type=&page=).
 
@@ -9,7 +9,7 @@ import { cn } from '../../../../lib/utils';
 import Panel from '../../components/Panel';
 import { formatShortDay, formatTime, isSameDay } from '../../../home/dates';
 import PrivateSettingsNav from './PrivateSettingsNav';
-import { getHistory } from './privateSettings.api';
+import { getHistory } from '../../settings.api';
 
 const TYPES = [
     { id: 'all', label: 'All' },

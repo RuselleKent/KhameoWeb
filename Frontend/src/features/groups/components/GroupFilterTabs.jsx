@@ -1,4 +1,4 @@
-// FRONTEND ONLY: filter buttons. No backend calls.
+// Filter buttons.
 
 import { cn } from '../../../lib/utils';
 

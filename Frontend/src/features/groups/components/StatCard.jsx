@@ -1,4 +1,4 @@
-// FRONTEND ONLY: one number on a dashboard. No backend calls.
+// One number on a dashboard.
 
 import { cn } from '../../../lib/utils';
 

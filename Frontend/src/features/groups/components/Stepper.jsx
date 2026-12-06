@@ -1,4 +1,4 @@
-// FRONTEND ONLY: +/- number control. No backend calls.
+// +/- number control.
 
 import { Minus, Plus } from 'lucide-react';
 

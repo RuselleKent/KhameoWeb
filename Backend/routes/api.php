@@ -15,14 +15,28 @@ use App\Http\Controllers\GroupController;
 use App\Http\Controllers\Groups\ActivityController;
 use App\Http\Controllers\Groups\ActivityMaterialController;
 use App\Http\Controllers\Groups\ActivitySetupController;
+use App\Http\Controllers\Groups\ActivitySlotController;
 use App\Http\Controllers\Groups\ActivityStatusController;
+use App\Http\Controllers\Groups\AnalyticsController;
+use App\Http\Controllers\Groups\AnnouncementController;
+use App\Http\Controllers\Groups\FeedbackController;
+use App\Http\Controllers\Groups\FeedController;
+use App\Http\Controllers\Groups\GradingController;
+use App\Http\Controllers\Groups\GroupAccessController;
+use App\Http\Controllers\Groups\GroupDangerZoneController;
+use App\Http\Controllers\Groups\GroupHistoryController;
+use App\Http\Controllers\Groups\GroupProfileController;
 use App\Http\Controllers\Groups\JoinGroupController;
 use App\Http\Controllers\Groups\JoinRequestController;
+use App\Http\Controllers\Groups\MemberDirectoryController;
+use App\Http\Controllers\Groups\MemberUnitController;
+use App\Http\Controllers\Groups\OverviewController;
 use App\Http\Controllers\Groups\StaffAssignmentController;
 use App\Http\Controllers\Groups\StaffInviteController;
 use App\Http\Controllers\Groups\UnitController;
 use App\Http\Controllers\Groups\UnitMemberController;
 use App\Http\Controllers\Groups\UnitStaffController;
+use App\Http\Controllers\Groups\WelcomeScreenController;
 use App\Http\Controllers\HomeController;
 use App\Http\Controllers\Onboarding\CheckUsernameController;
 use App\Http\Controllers\Onboarding\CompleteOnboardingController;
@@ -77,14 +91,46 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Groups (docs/api-groups.md)
         Route::get('/groups', [GroupController::class, 'index']);
+        Route::post('/groups', [GroupController::class, 'store'])->middleware('throttle:10,1');
         Route::get('/groups/lookup', [JoinGroupController::class, 'lookup'])->middleware('throttle:30,1');
         Route::post('/groups/join', [JoinGroupController::class, 'join'])->middleware('throttle:10,1');
 
         Route::prefix('/groups/{group}')->whereNumber('group')->scopeBindings()->group(function () {
             Route::get('/', [GroupController::class, 'show']);
+            Route::delete('/membership', [GroupController::class, 'leave']);
+            Route::get('/images/{kind}', [GroupProfileController::class, 'image'])->whereIn('kind', ['cover', 'logo']);
+
+            // History & settings (docs/api-group-settings.md)
+            Route::get('/profile', [GroupProfileController::class, 'show']);
+            Route::post('/profile', [GroupProfileController::class, 'update']);
+            Route::get('/settings/summary', [GroupHistoryController::class, 'summary']);
+            Route::get('/welcome', [WelcomeScreenController::class, 'show']);
+            Route::put('/welcome', [WelcomeScreenController::class, 'update']);
+            Route::post('/welcome/agree', [WelcomeScreenController::class, 'agree']);
+            Route::get('/access', [GroupAccessController::class, 'show']);
+            Route::patch('/access', [GroupAccessController::class, 'update']);
+            Route::post('/staff-link', [GroupAccessController::class, 'replaceLink']);
+            Route::patch('/staff-link', [GroupAccessController::class, 'setLinkActive']);
+            Route::get('/danger', [GroupDangerZoneController::class, 'show']);
+            Route::post('/deletion', [GroupDangerZoneController::class, 'requestDeletion']);
+            Route::delete('/deletion', [GroupDangerZoneController::class, 'cancelDeletion']);
+            Route::post('/transfers', [GroupDangerZoneController::class, 'requestTransfer']);
+            Route::delete('/transfers/{transfer}', [GroupDangerZoneController::class, 'cancelTransfer']);
+            Route::post('/transfers/{transfer}/accept', [GroupDangerZoneController::class, 'acceptTransfer']);
+            Route::post('/transfers/{transfer}/decline', [GroupDangerZoneController::class, 'declineTransfer']);
+            Route::get('/history', [GroupHistoryController::class, 'index']);
+
+            // Overview, analytics and announcements (docs/api-overview.md, docs/api-announcements.md)
+            Route::get('/overview', [OverviewController::class, 'show']);
+            Route::get('/analytics', [AnalyticsController::class, 'show']);
+            Route::get('/announcements', [AnnouncementController::class, 'index']);
+            Route::post('/announcements', [AnnouncementController::class, 'store']);
+            Route::patch('/announcements/{announcement}', [AnnouncementController::class, 'update']);
+            Route::delete('/announcements/{announcement}', [AnnouncementController::class, 'destroy']);
 
             // Members & hosts and join requests (docs/api-groups.md sections 4–5)
             Route::get('/staff-invite', [StaffInviteController::class, 'show']);
+            Route::get('/join-requests', [JoinRequestController::class, 'index']);
             Route::post('/join-requests/{joinRequest}/approve', [JoinRequestController::class, 'approve']);
             Route::post('/join-requests/{joinRequest}/decline', [JoinRequestController::class, 'decline']);
 
@@ -105,11 +151,46 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/activity-materials', [ActivityMaterialController::class, 'store'])->middleware('throttle:20,1');
             Route::get('/activities', [ActivityController::class, 'index']);
             Route::post('/activities', [ActivityController::class, 'store']);
+            Route::post('/activities/publish-ready', [ActivityStatusController::class, 'publishReady']);
             Route::get('/activities/{activity}', [ActivityController::class, 'show']);
             Route::put('/activities/{activity}', [ActivityController::class, 'update']);
             Route::post('/activities/{activity}/close', [ActivityStatusController::class, 'close']);
             Route::post('/activities/{activity}/cancel', [ActivityStatusController::class, 'cancel']);
             Route::post('/activities/{activity}/units/{unitId}/publish', [ActivityStatusController::class, 'publish'])->whereNumber('unitId');
+            Route::post('/activities/{activity}/approve', [ActivityController::class, 'approve']);
+            Route::post('/activities/{activity}/request-changes', [ActivityController::class, 'requestChanges']);
+
+            // Members and staff of a private group (docs/api-member-unit.md, docs/api-grading.md, docs/api-members.md)
+            Route::get('/my-unit', [MemberUnitController::class, 'overview']);
+            Route::get('/leaderboard', [MemberUnitController::class, 'leaderboard']);
+            Route::get('/my-progress', [MemberUnitController::class, 'progress']);
+            Route::get('/review-queue', [GradingController::class, 'queue']);
+            Route::get('/submissions/{submission}', [GradingController::class, 'show']);
+            Route::put('/submissions/{submission}/grade', [GradingController::class, 'grade']);
+            Route::get('/members', [MemberDirectoryController::class, 'index']);
+            Route::get('/members/{member}', [MemberDirectoryController::class, 'show']);
+            Route::patch('/members/{member}', [MemberDirectoryController::class, 'update']);
+            Route::post('/members/{member}/suspend', [MemberDirectoryController::class, 'suspend']);
+            Route::post('/members/{member}/reinstate', [MemberDirectoryController::class, 'reinstate']);
+            Route::delete('/members/{member}', [MemberDirectoryController::class, 'destroy']);
+
+            // Public groups: slots, Feed, feedback (docs/api-public-groups.md)
+            Route::get('/activities/{activity}/slots', [ActivitySlotController::class, 'show']);
+            Route::put('/activities/{activity}/slots', [ActivitySlotController::class, 'resize']);
+            Route::post('/activities/{activity}/slots/{number}/release', [ActivitySlotController::class, 'release'])->whereNumber('number');
+            Route::post('/activities/{activity}/waitlist/promote', [ActivitySlotController::class, 'promote']);
+            Route::post('/activities/{activity}/join', [ActivitySlotController::class, 'join']);
+            Route::delete('/activities/{activity}/join', [ActivitySlotController::class, 'leave']);
+            Route::post('/activities/{activity}/watch', [ActivitySlotController::class, 'watch']);
+            Route::delete('/activities/{activity}/watch', [ActivitySlotController::class, 'unwatch']);
+            Route::post('/activities/{activity}/publish-results', [ActivitySlotController::class, 'publishResults']);
+            Route::get('/feed', [FeedController::class, 'index']);
+            Route::post('/feed/{submission}/clap', [FeedController::class, 'clap']);
+            Route::delete('/feed/{submission}/clap', [FeedController::class, 'unclap']);
+            Route::get('/my-submissions', [FeedController::class, 'mine']);
+            Route::get('/my-submissions/{submission}', [FeedController::class, 'show']);
+            Route::get('/feedback-queue', [FeedbackController::class, 'queue']);
+            Route::put('/submissions/{submission}/feedback', [FeedbackController::class, 'store']);
         });
     });
 });

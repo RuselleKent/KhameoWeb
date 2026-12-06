@@ -1,14 +1,23 @@
-// One activity for the Primary Host (/groups/:groupId/activities/:activityId): its setup, each Unit's
-// members and submissions, and the host's actions. From getActivity() in activities.api.js
-// (docs/api-activities.md sections 5–6). Grading a submission is the Coach's screen.
+// One activity for the staff of a private group (/groups/:groupId/activities/:activityId): its setup, each
+// Unit's members and submissions, and the actions this person may take (`can` from getActivity() in
+// activities.api.js, docs/api-activities.md sections 5–6). The Primary Host closes, cancels and publishes;
+// a Host approves or sends back a Coach's activity; graders open a submission to grade it.
 
 import { useCallback, useEffect, useState } from 'react';
-import { useOutletContext, useParams } from 'react-router-dom';
+import { Link, useOutletContext, useParams } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
 import ConfirmDialog from '../../../../components/ui/ConfirmDialog';
+import { getFieldErrors } from '../../../../lib/apiErrors';
 import { formatEventTime } from '../../../../lib/formatDate';
 import useLoad from '../../../settings/useLoad';
-import { cancelActivity, closeActivity, getActivity, publishUnitResults } from '../../activities.api';
+import {
+    approveActivity,
+    cancelActivity,
+    closeActivity,
+    getActivity,
+    publishUnitResults,
+    requestActivityChanges,
+} from '../../activities.api';
 import Panel from '../../components/Panel';
 import Pill from '../../components/Pill';
 import { ACTIVITY_STATES, activityDateLine } from '../../components/activityStates';
@@ -60,6 +69,7 @@ function ActivityView({ group, activity, reload }) {
 
     const state = ACTIVITY_STATES[activity.state];
     const base = `/groups/${group.id}/activities`;
+    const { can } = activity;
 
     async function confirmAction() {
         setBusy(true);
@@ -97,12 +107,12 @@ function ActivityView({ group, activity, reload }) {
                 </div>
 
                 <div className="flex gap-2">
-                    {activity.editable && (
+                    {can.edit && (
                         <Button to={`${base}/${activity.id}/setup`} variant="neutral" size="sm">
                             Edit
                         </Button>
                     )}
-                    {activity.state === 'open' && (
+                    {can.manage && activity.state === 'open' && (
                         <Button
                             variant="neutral"
                             size="sm"
@@ -118,7 +128,7 @@ function ActivityView({ group, activity, reload }) {
                             Close now
                         </Button>
                     )}
-                    {['scheduled', 'open'].includes(activity.state) && (
+                    {can.manage && ['scheduled', 'open'].includes(activity.state) && (
                         <Button
                             variant="neutral"
                             size="sm"
@@ -139,6 +149,10 @@ function ActivityView({ group, activity, reload }) {
 
             {actionError && <p className="mt-3 text-xs text-danger">{actionError}</p>}
 
+            {activity.approval !== 'approved' && (
+                <ApprovalPanel group={group} activity={activity} onDone={reload} />
+            )}
+
             <dl className="mt-4 grid grid-cols-4 gap-3">
                 {tiles.map(([label, value]) => (
                     <div key={label} className="rounded-card border border-divider bg-white px-4 py-3">
@@ -154,7 +168,8 @@ function ActivityView({ group, activity, reload }) {
                         <UnitPanel
                             key={unit.id}
                             unit={unit}
-                            canPublish={activity.state === 'locked' && !unit.results_published_at}
+                            gradeBase={can.grade ? `/groups/${group.id}/review` : null}
+                            canPublish={can.manage && activity.state === 'locked' && !unit.results_published_at}
                             onPublish={() =>
                                 setConfirming({
                                     kind: 'publish',
@@ -187,8 +202,69 @@ function ActivityView({ group, activity, reload }) {
     );
 }
 
+/**
+ * A Coach's activity waiting for a Host: approve it, or send it back with a note.
+ * The Coach who wrote it sees where it stands (and the note when it was sent back).
+ */
+function ApprovalPanel({ group, activity, onDone }) {
+    const [note, setNote] = useState('');
+    const [busy, setBusy] = useState(null);
+    const [error, setError] = useState('');
+
+    async function decide(kind) {
+        setBusy(kind);
+        setError('');
+        try {
+            if (kind === 'approve') await approveActivity(group.id, activity.id, note.trim() || null);
+            else await requestActivityChanges(group.id, activity.id, note.trim());
+            onDone();
+        } catch (failure) {
+            setError(getFieldErrors(failure).note ?? failure.response?.data?.message ?? 'That didn’t work. Try again.');
+            setBusy(null);
+        }
+    }
+
+    if (!activity.can.approve) {
+        return (
+            <p className="mt-4 rounded-xl bg-accent-soft px-4 py-3 text-xs text-[#B84A0F]">
+                {activity.approval === 'pending'
+                    ? `Waiting for a Co-Host or the Primary Host to approve it${activity.mine ? '' : ` (from ${activity.created_by})`}.`
+                    : `Sent back by ${activity.reviewed_by ?? 'a Host'}: “${activity.review_note}”. Edit it to send it again.`}
+            </p>
+        );
+    }
+
+    return (
+        <Panel
+            className="mt-4 border-accent/40"
+            title={`From ${activity.created_by}: waiting for your approval`}
+            subtitle="Approved activities open for their Units on the release date. Sending it back lets the Coach fix it first."
+        >
+            <label className="mt-3 block text-xs font-semibold text-ink">
+                Note to the Coach
+                <input
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                    maxLength={500}
+                    placeholder="Optional when you approve"
+                    className="mt-1.5 h-10 w-full rounded-xl border border-divider px-3 text-sm text-ink outline-none focus:border-brand"
+                />
+            </label>
+            {error && <p className="mt-2 text-xs text-danger">{error}</p>}
+            <div className="mt-3 flex gap-2">
+                <Button variant="neutral" size="sm" disabled={Boolean(busy)} loading={busy === 'changes'} onClick={() => decide('changes')}>
+                    Send back
+                </Button>
+                <Button size="sm" disabled={Boolean(busy)} loading={busy === 'approve'} onClick={() => decide('approve')}>
+                    Approve
+                </Button>
+            </div>
+        </Panel>
+    );
+}
+
 /** One Unit: its numbers, the publish button, and each member's latest submission. */
-function UnitPanel({ unit, canPublish, onPublish }) {
+function UnitPanel({ unit, canPublish, onPublish, gradeBase }) {
     return (
         <Panel
             title={unit.name}
@@ -212,6 +288,11 @@ function UnitPanel({ unit, canPublish, onPublish }) {
                             <th className="py-2 font-normal">Submitted</th>
                             <th className="py-2 text-right font-normal">AI</th>
                             <th className="py-2 text-right font-normal">Final</th>
+                            {gradeBase && (
+                                <th className="py-2">
+                                    <span className="sr-only">Grade</span>
+                                </th>
+                            )}
                         </tr>
                     </thead>
                     <tbody>
@@ -228,6 +309,18 @@ function UnitPanel({ unit, canPublish, onPublish }) {
                                 <td className="py-2.5 text-right font-semibold text-ink tabular-nums">
                                     {member.submission?.final_score ?? '—'}
                                 </td>
+                                {gradeBase && (
+                                    <td className="py-2.5 pl-3 text-right">
+                                        {member.submission && (
+                                            <Link
+                                                to={`${gradeBase}/${member.submission.id}`}
+                                                className="text-xs font-semibold text-brand hover:underline"
+                                            >
+                                                {member.submission.final_score === null ? 'Grade' : 'Open'}
+                                            </Link>
+                                        )}
+                                    </td>
+                                )}
                             </tr>
                         ))}
                     </tbody>

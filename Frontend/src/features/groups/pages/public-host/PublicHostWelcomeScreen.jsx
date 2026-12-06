@@ -1,20 +1,23 @@
-// FRONTEND ONLY: Settings / Welcome screen for the Primary Host of a public group
-// (/groups/:groupId/settings/welcome). Sample data is at the bottom. "Save" only keeps the changes on this screen.
-// BACKEND: load the welcome screen into SAMPLE_WELCOME's shape and save the same shape
-// (`rules` is the ordered list of rule texts; the `id`s are only for this screen).
-// The private group's Welcome screen reuses this editor with its own menu, data and saving (props below).
+// Settings / Welcome screen (/groups/:groupId/settings/welcome) for the Primary Host of a public group, and,
+// with `nav`, of a private group (PrivateWelcomeScreen). Loads and saves with getWelcomeScreen() and
+// saveWelcomeScreen() in settings.api.js (docs/api-group-settings.md section 2).
+// WelcomeCard is also what members see before they enter the group (GroupLayout).
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { GripVertical, Plus, X } from 'lucide-react';
-import { useOutletContext } from 'react-router-dom';
+import { useOutletContext, useParams } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
 import { cn } from '../../../../lib/utils';
+import { formatLongDate } from '../../../home/dates';
+import LoadState from '../../../settings/components/LoadState';
+import useLoad from '../../../settings/useLoad';
 import GroupCover from '../../components/GroupCover';
 import GroupLogo from '../../components/GroupLogo';
 import Modal from '../../components/Modal';
 import Panel from '../../components/Panel';
 import SettingsNav from '../../components/SettingsNav';
 import Toggle from '../../components/Toggle';
+import { getWelcomeScreen, saveWelcomeScreen } from '../../settings.api';
 import { PUBLIC_HOST_SETTINGS } from './settingsSections';
 
 // Most characters allowed, and the most rules.
@@ -23,20 +26,46 @@ const LIMITS = { title: 60, message: 600, rule: 120, rules: 10 };
 const fieldClass =
     'w-full rounded-xl border border-divider bg-white px-3 py-2.5 text-sm text-ink outline-none focus:border-brand';
 
+/** Loads the saved welcome screen, then shows the editor. `nav` is the settings menu (default: the public one). */
+export default function PublicHostWelcomeScreen({ nav }) {
+    const { groupId } = useParams();
+    const load = useCallback(() => getWelcomeScreen(groupId), [groupId]);
+    const { data, loading, error, reload } = useLoad(load);
+    const menu = nav ?? <SettingsNav sections={PUBLIC_HOST_SETTINGS} />;
+
+    if (!data) {
+        return (
+            <div className="grid grid-cols-[260px_1fr] items-start gap-4">
+                {menu}
+                <LoadState loading={loading} error={error} onRetry={reload} />
+            </div>
+        );
+    }
+
+    return (
+        <WelcomeScreenEditor
+            nav={menu}
+            initial={withoutDate(data)}
+            savedLabel={data.updated_at ? `Last saved ${formatLongDate(data.updated_at)}` : 'Not saved yet'}
+            onSave={(welcome) => saveWelcomeScreen(groupId, welcome)}
+        />
+    );
+}
+
+/** The editor compares fields to spot changes, so the date is left out. */
+function withoutDate(welcome) {
+    // eslint-disable-next-line no-unused-vars
+    const { updated_at, ...fields } = welcome;
+    return fields;
+}
+
 /**
  * The screen new members see once before entering: title, message, group rules and an "I agree" step.
- * Optional props (used by the private group's page):
- * - `nav`        the settings menu to show (default: the public group's menu)
- * - `initial`    the saved welcome screen to start from (default: the sample below)
+ * - `initial`    the saved welcome screen to start from
  * - `savedLabel` "Last saved …" text
- * - `onSave(welcome)` saves to the backend; resolves when saved (default: keeps the changes on this screen)
+ * - `onSave(welcome)` saves it; resolves when saved
  */
-export default function PublicHostWelcomeScreen({
-    nav,
-    initial = SAMPLE_WELCOME,
-    savedLabel = SAMPLE_LAST_SAVED,
-    onSave,
-}) {
+function WelcomeScreenEditor({ nav, initial, savedLabel, onSave }) {
     const { group } = useOutletContext();
     const [saved, setSaved] = useState(initial);
     const [form, setForm] = useState(initial);
@@ -72,21 +101,19 @@ export default function PublicHostWelcomeScreen({
         });
     }
 
-    // Empty rules are dropped. Without `onSave` the changes stay on this screen only.
+    // Empty rules are dropped.
     async function save() {
         const cleaned = { ...form, rules: form.rules.filter((rule) => rule.text.trim()) };
         setSaveFailed(false);
-        if (onSave) {
-            setSaving(true);
-            try {
-                await onSave(cleaned);
-            } catch {
-                setSaveFailed(true);
-                setSaving(false);
-                return;
-            }
+        setSaving(true);
+        try {
+            await onSave(cleaned);
+        } catch {
+            setSaveFailed(true);
             setSaving(false);
+            return;
         }
+        setSaving(false);
         setForm(cleaned);
         setSaved(cleaned);
         setLastSaved('Saved just now');
@@ -94,7 +121,7 @@ export default function PublicHostWelcomeScreen({
 
     return (
         <div className="grid grid-cols-[260px_1fr_340px] items-start gap-4">
-            {nav ?? <SettingsNav sections={PUBLIC_HOST_SETTINGS} />}
+            {nav}
 
             <Panel
                 title="Welcome screen"
@@ -244,7 +271,7 @@ export default function PublicHostWelcomeScreen({
             <div>
                 <p className="mb-2 text-xs font-semibold text-muted">Preview · what new members see</p>
                 {form.enabled ? (
-                    <WelcomeCard welcome={form} groupName={group.name} />
+                    <WelcomeCard welcome={form} group={group} />
                 ) : (
                     <Panel>
                         <p className="text-sm font-semibold text-ink">Welcome screen is off</p>
@@ -260,7 +287,7 @@ export default function PublicHostWelcomeScreen({
                 className="max-w-[440px]"
             >
                 <p className="mb-3 pr-8 text-xs font-semibold text-muted">Preview · nothing here is saved</p>
-                <WelcomeCard welcome={form} groupName={group.name} interactive onEnter={() => setPreviewOpen(false)} />
+                <WelcomeCard welcome={form} group={group} interactive onEnter={() => setPreviewOpen(false)} />
             </Modal>
         </div>
     );
@@ -270,18 +297,17 @@ export default function PublicHostWelcomeScreen({
  * The welcome card itself. `interactive` lets you tick "I agree" and press the button (in the preview pop-up);
  * otherwise it's a still picture that updates as you type.
  */
-function WelcomeCard({ welcome, groupName, interactive = false, onEnter }) {
+export function WelcomeCard({ welcome, group, interactive = false, entering = false, onEnter }) {
     const [agreed, setAgreed] = useState(false);
     const rules = welcome.rules.filter((rule) => rule.text.trim());
     const canEnter = !welcome.mustAgree || agreed;
 
     return (
         <article className="overflow-hidden rounded-card border border-divider bg-white">
-            {/* BACKEND: use the group's uploaded cover and logo when it has them. */}
-            <GroupCover tone="navy" className="h-24" />
+            <GroupCover src={group.coverUrl} tone={group.kind === 'community' ? 'navy' : 'teal'} className="h-24" />
             <div className="p-4">
-                <GroupLogo className="size-10 rounded-xl" />
-                <h3 className="mt-3 text-base leading-tight text-ink">{welcome.title || `Welcome to ${groupName}`}</h3>
+                <GroupLogo src={group.logoUrl} className="size-10 rounded-xl" />
+                <h3 className="mt-3 text-base leading-tight text-ink">{welcome.title || `Welcome to ${group.name}`}</h3>
                 <p className="mt-2 text-xs leading-relaxed whitespace-pre-line text-muted">{welcome.message}</p>
 
                 {rules.length > 0 && (
@@ -314,6 +340,8 @@ function WelcomeCard({ welcome, groupName, interactive = false, onEnter }) {
                     size="sm"
                     className="mt-3 w-full"
                     disabled={interactive && !canEnter}
+                    loading={entering}
+                    loadingText="Entering…"
                     onClick={interactive ? onEnter : undefined}
                 >
                     {welcome.mustAgree ? 'Agree and enter group' : 'Enter group'}
@@ -350,25 +378,3 @@ function Field({ label, length, limit, children }) {
         </label>
     );
 }
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: placeholder data for this page. Replace with the backend later.
-// ---------------------------------------------------------------------------
-
-const SAMPLE_LAST_SAVED = 'Last saved Nov 10, 2026';
-
-const SAMPLE_WELCOME = {
-    enabled: true,
-    title: 'Welcome to Sta. Maria Open Mic',
-    message:
-        'Glad you’re here! Each week our Coach posts a new activity. Join it to take a slot, record your answer in audio, and clap for others once submissions are published. Your Coach’s feedback is private to you.',
-    rules: [
-        { id: 'rule-1', text: 'Be kind. Clap generously and keep it respectful.' },
-        { id: 'rule-2', text: 'Speak in your own words. No copied scripts or AI-written answers.' },
-        { id: 'rule-3', text: 'Only join activities you can finish. Leave your slot early if plans change.' },
-        { id: 'rule-4', text: 'Keep personal details private, yours and everyone else’s.' },
-        { id: 'rule-5', text: 'No hate speech, harassment or explicit content.' },
-    ],
-    mustAgree: true,
-    reagreeOnChange: true,
-};

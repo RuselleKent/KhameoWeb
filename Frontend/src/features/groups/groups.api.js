@@ -1,14 +1,6 @@
-// Every request the Groups pages make, in one place.
-// Built in Laravel (docs/api-groups.md): the Groups list and one group's header, for every role.
-// Join with code is built too (sections 3–5). Still mocked (USE_MOCK): create group.
+// The Groups list, one group's header, joining, creating and leaving a group (docs/api-groups.md). Built in Laravel.
 
 import api from '../../lib/api';
-
-// ---- Mock switch ---------------------------------------------------------------
-// Create group.
-export const USE_MOCK = true;
-
-const MOCK_DELAY_MS = 400;
 
 // ---- Roles ---------------------------------------------------------------------
 
@@ -53,7 +45,9 @@ export async function getMyGroups() {
 /**
  * GET /api/groups/{id} → Group (docs/api-groups.md section 2). 404 when you aren't in it.
  * Resolves with what the dashboard pages read from useOutletContext():
- * { id, name, kind, visibility, organization, memberCount, primaryHost, role }, where `role` is the role view.
+ * { id, name, tagline, kind, privacy, visibility, organization, memberCount, primaryHost, role, myRole,
+ *   coverUrl, logoUrl, permissions, transferForMe, welcome, deletesAt }, where `role` is the role view
+ * ('host', 'cohost', 'coach', 'unitMember', 'publicHost', 'publicCohost', 'publicCoach' or 'member').
  */
 export async function getGroup(id) {
     const { data } = await api.get(`/api/groups/${id}`);
@@ -69,6 +63,7 @@ function toGroupCard(group) {
         hosting: isHostingRole(group.my_role),
         memberCount: group.member_count,
         icon: group.kind === 'school' ? 'school' : 'mic',
+        logoUrl: group.logo_url,
     };
 }
 
@@ -76,12 +71,21 @@ function toGroupView(group) {
     return {
         id: group.id,
         name: group.name,
+        tagline: group.tagline,
         kind: group.kind,
+        privacy: group.privacy,
         visibility: privacyLabel(group.privacy),
         organization: group.organization,
         memberCount: group.member_count,
         primaryHost: group.primary_host?.name ?? null,
         role: ROLE_VIEWS[group.privacy]?.[group.my_role] ?? 'member',
+        myRole: group.my_role,
+        coverUrl: group.cover_url,
+        logoUrl: group.logo_url,
+        permissions: group.permissions ?? {},
+        transferForMe: group.transfer_for_me ?? null,
+        welcome: group.welcome ?? null,
+        deletesAt: group.deletes_at ?? null,
     };
 }
 
@@ -99,33 +103,33 @@ export async function lookupGroupCode(code) {
 }
 
 /**
- * POST /api/groups/join { code } →
+ * POST /api/groups/join { code, message? } →
  * { status: 'requested', group_id }   (the Primary Host approves first)
- * { status: 'member', group_id }      (you're already in the group)
+ * { status: 'member', group_id }      (you're in: already a member, or the Unit lets people in right away)
  */
-export async function joinGroup(code) {
-    const { data } = await api.post('/api/groups/join', { code });
+export async function joinGroup(code, message = null) {
+    const { data } = await api.post('/api/groups/join', { code, message });
     return data;
+}
+
+/** DELETE /api/groups/{id}/membership → 204. 409 for the Primary Host (they transfer the group first). */
+export async function leaveGroup(groupId) {
+    await api.delete(`/api/groups/${groupId}/membership`);
 }
 
 // ---- Create group --------------------------------------------------------------
 
 /**
- * POST /api/groups (multipart: name, description, category, privacy, cover, …later steps) → { id }
- * 422: errors.name, errors.description, errors.category, errors.privacy, errors.cover
- * Sent once, from the last step of "Create group". Steps 2–5 aren't built yet.
+ * POST /api/groups (multipart: name, description, category, privacy, kind, organization, cover) → { id }
+ * 403 when you aren't a verified Host.
+ * 422: errors.name, errors.description, errors.category, errors.privacy, errors.kind, errors.organization, errors.cover
  */
 export async function createGroup(draft, cover) {
-    if (USE_MOCK) return mock({ id: 'new-group' });
     const body = new FormData();
-    Object.entries(draft).forEach(([key, value]) => body.append(key, value));
+    ['name', 'description', 'category', 'privacy', 'kind', 'organization'].forEach((field) =>
+        body.append(field, draft[field] ?? ''),
+    );
     if (cover) body.append('cover', cover);
     const { data } = await api.post('/api/groups', body);
     return data;
-}
-
-// ---- Mock helpers --------------------------------------------------------------
-
-function mock(value) {
-    return new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), MOCK_DELAY_MS));
 }

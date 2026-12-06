@@ -1,4 +1,4 @@
-// FRONTEND ONLY: layout piece. No backend calls.
+// Layout piece.
 
 import { cn } from '../../../lib/utils';
 

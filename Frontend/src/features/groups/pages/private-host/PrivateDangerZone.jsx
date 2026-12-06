@@ -1,4 +1,4 @@
-// FRONTEND ONLY: no backend yet (every change calls privateSettings.api.js, which answers from sample data).
+// Every change calls settings.api.js (docs/api-group-settings.md sections 4–5).
 // Settings / Danger zone for the Primary Host of a private group (/groups/:groupId/settings/danger):
 // request deletion, and transfer ownership (confirm with the group name, then pick the new owner).
 
@@ -13,7 +13,7 @@ import { formatLongDate } from '../../../home/dates';
 import LoadState from '../../../settings/components/LoadState';
 import useLoad from '../../../settings/useLoad';
 import PrivateSettingsNav from './PrivateSettingsNav';
-import { cancelDeletion, cancelTransfer, getDangerZone, requestDeletion } from './privateSettings.api';
+import { cancelDeletion, cancelTransfer, getDangerZone, requestDeletion } from '../../settings.api';
 import TransferOwnership from './TransferOwnership';
 
 const TRANSFER_STATUS = {

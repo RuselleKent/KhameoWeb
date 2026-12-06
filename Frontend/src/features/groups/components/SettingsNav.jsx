@@ -1,4 +1,4 @@
-// FRONTEND ONLY: left menu of the Settings pages. No backend calls.
+// Left menu of the Settings pages.
 
 import { NavLink, useParams } from 'react-router-dom';
 import { cn } from '../../../lib/utils';

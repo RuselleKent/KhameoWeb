@@ -1,5 +1,5 @@
-// FRONTEND ONLY: no backend yet. The "Create group" answers, kept between steps until the last step
-// sends them with createGroup() in groups.api.js. Text answers live in sessionStorage (they survive a
+// The "Create group" answers, kept between steps until the last step sends them with createGroup()
+// in groups.api.js. Text answers live in sessionStorage (they survive a
 // refresh); the cover image can't, so it stays in memory.
 
 const STORAGE_KEY = 'khameo.createGroupDraft';
@@ -12,9 +12,17 @@ export const CATEGORIES = [
     'Interview practice',
     'Business and pitching',
     'Academic',
+    'Thesis defense',
 ];
 
-export const EMPTY_DRAFT = { name: '', description: '', category: CATEGORIES[0], privacy: 'private' };
+export const EMPTY_DRAFT = {
+    name: '',
+    description: '',
+    category: CATEGORIES[0],
+    privacy: 'private',
+    kind: 'school',
+    organization: '',
+};
 
 // Shortest description that tells people what the group is for.
 export const MIN_DESCRIPTION = 20;

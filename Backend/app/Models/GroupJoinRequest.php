@@ -23,6 +23,7 @@ class GroupJoinRequest extends Model
         'user_id',
         'unit_id',
         'status',
+        'message',
     ];
 
     protected function casts(): array
@@ -42,6 +43,12 @@ class GroupJoinRequest extends Model
         return $this->belongsTo(User::class);
     }
 
+    /** The host who approved or declined it (null when Khameo let them in). */
+    public function decider(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'decided_by');
+    }
+
     public function unit(): BelongsTo
     {
         return $this->belongsTo(Unit::class);
@@ -52,18 +59,21 @@ class GroupJoinRequest extends Model
         $query->where('status', self::STATUS_PENDING);
     }
 
-    /** True when they used the group's own code (a staff request). */
+    /**
+     * True when they used a private group's own code (a staff request). In a public group the one
+     * invite link makes people Members.
+     */
     public function isForStaff(): bool
     {
-        return $this->unit_id === null;
+        return $this->unit_id === null && ! $this->group->isPublic();
     }
 
-    /** Marks it approved or declined by this host. */
-    public function decide(string $status, User $host): void
+    /** Marks it approved or declined by this host (null: Khameo let them in, e.g. no approval needed). */
+    public function decide(string $status, ?User $host): void
     {
         $this->forceFill([
             'status' => $status,
-            'decided_by' => $host->id,
+            'decided_by' => $host?->id,
             'decided_at' => now(),
         ])->save();
     }

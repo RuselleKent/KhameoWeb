@@ -1,6 +1,6 @@
-// FRONTEND ONLY: no backend yet (every change calls privateSettings.api.js, which answers from sample data).
 // Settings / Access and community for the Primary Host of a private group (/groups/:groupId/settings/access):
-// the staff link for Coaches and Co-Hosts, and the joining rules.
+// the staff link for Coaches and Co-Hosts, the joining rules and what Co-Hosts may do.
+// Every change is saved right away (settings.api.js, docs/api-group-settings.md section 3).
 
 import { useCallback, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
@@ -14,7 +14,7 @@ import useCopy from '../../../rehearsal/useCopy';
 import LoadState from '../../../settings/components/LoadState';
 import useLoad from '../../../settings/useLoad';
 import PrivateSettingsNav from './PrivateSettingsNav';
-import { getAccess, replaceStaffLink, setStaffLinkActive, updateJoiningRules } from './privateSettings.api';
+import { getAccess, replaceStaffLink, setStaffLinkActive, updateJoiningRules } from '../../settings.api';
 
 const RULES = [
     {
@@ -26,8 +26,17 @@ const RULES = [
     { key: 'members_see_list', label: 'Members can see the member list', hint: 'Names and roles only.' },
 ];
 
-// FRONTEND ONLY: the sample public group whose access settings the footer link opens.
-const PUBLIC_EXAMPLE = '/groups/sta-maria-open-mic/settings/access';
+// What Co-Hosts may do in their assigned Units. Changing roles, Units, leaderboards and settings stays with you.
+const CO_HOST_PERMISSIONS = [
+    { key: 'co_host_approve_requests', label: 'Approve join requests', hint: 'For their own Units.' },
+    { key: 'co_host_post_announcements', label: 'Post announcements', hint: 'To their Units.' },
+    {
+        key: 'co_host_create_activities',
+        label: 'Create activities',
+        hint: 'Published right away to their Units. They also approve their Coaches’ activities.',
+    },
+    { key: 'co_host_view_submissions', label: 'View and grade submissions', hint: 'In their Units.' },
+];
 
 export default function PrivateAccessSettings() {
     const { groupId } = useParams();
@@ -80,7 +89,7 @@ export default function PrivateAccessSettings() {
                                         size="sm"
                                         className="h-8"
                                         disabled={!access.staff_link.active}
-                                        onClick={() => copy(`https://${access.staff_link.url}`)}
+                                        onClick={() => copy(access.staff_link.url)}
                                     >
                                         {copied ? 'Copied' : 'Copy'}
                                     </Button>
@@ -140,34 +149,25 @@ export default function PrivateAccessSettings() {
                             </Panel>
 
                             <Panel title="Joining rules">
-                                <ul className="mt-2">
-                                    {RULES.map((rule) => (
-                                        <li
-                                            key={rule.key}
-                                            className="flex items-center gap-4 border-t border-divider py-3 first:border-t-0"
-                                        >
-                                            <div className="flex-1">
-                                                <p className="text-sm font-semibold text-ink">{rule.label}</p>
-                                                <p className="text-xs text-muted">{rule.hint}</p>
-                                            </div>
-                                            <Toggle
-                                                label={rule.label}
-                                                checked={access.rules[rule.key]}
-                                                onChange={(value) =>
-                                                    save(() => updateJoiningRules(groupId, { [rule.key]: value }))
-                                                }
-                                            />
-                                        </li>
-                                    ))}
-                                </ul>
+                                <RuleList
+                                    rules={RULES}
+                                    values={access.rules}
+                                    disabled={busy}
+                                    onChange={(key, value) => save(() => updateJoiningRules(groupId, { [key]: value }))}
+                                />
                             </Panel>
 
-                            <p className="text-xs text-muted">
-                                Hosting a public group?{' '}
-                                <Link to={PUBLIC_EXAMPLE} className="font-semibold text-[#B84A0F] underline">
-                                    See the public access settings →
-                                </Link>
-                            </p>
+                            <Panel
+                                title="Co-Host permissions"
+                                subtitle="What Co-Hosts may do in the Units you assign them. They see these on their Overview."
+                            >
+                                <RuleList
+                                    rules={CO_HOST_PERMISSIONS}
+                                    values={access.rules}
+                                    disabled={busy}
+                                    onChange={(key, value) => save(() => updateJoiningRules(groupId, { [key]: value }))}
+                                />
+                            </Panel>
                         </div>
                     )}
                 </LoadState>
@@ -198,5 +198,27 @@ export default function PrivateAccessSettings() {
                 affected.
             </ConfirmDialog>
         </div>
+    );
+}
+
+/** On/off rows with a label and a hint; each change saves right away. */
+function RuleList({ rules, values, disabled, onChange }) {
+    return (
+        <ul className="mt-2">
+            {rules.map((rule) => (
+                <li key={rule.key} className="flex items-center gap-4 border-t border-divider py-3 first:border-t-0">
+                    <div className="flex-1">
+                        <p className="text-sm font-semibold text-ink">{rule.label}</p>
+                        <p className="text-xs text-muted">{rule.hint}</p>
+                    </div>
+                    <Toggle
+                        label={rule.label}
+                        checked={values[rule.key]}
+                        disabled={disabled}
+                        onChange={(value) => onChange(rule.key, value)}
+                    />
+                </li>
+            ))}
+        </ul>
     );
 }

@@ -1,7 +1,6 @@
-// FRONTEND ONLY: no backend yet. "Create group", step 1 of 5 (/groups/new): name, description,
-// category, cover image, and whether the group is private or public.
-// Answers are kept by groupDraft.js; nothing is sent until the last step (createGroup in groups.api.js).
-// Steps 2–5 aren't built yet: Continue opens a placeholder for step 2.
+// "Create group", step 1 of 2 (/groups/new): name, description, category, cover image, and whether the
+// group is private or public. Answers are kept by groupDraft.js; nothing is sent until step 2
+// (CreateGroupDetails, createGroup() in groups.api.js).
 
 import { useState } from 'react';
 import { TriangleAlert } from 'lucide-react';
@@ -45,7 +44,7 @@ export default function CreateGroupBasics() {
         setTried(true);
         if (Object.keys(basicsErrors(draft)).length > 0) return;
         saveDraft(draft);
-        navigate('/groups/new/access');
+        navigate('/groups/new/details');
     }
 
     return (
@@ -75,14 +74,14 @@ export default function CreateGroupBasics() {
                             value={draft.name}
                             onChange={(event) => change({ name: event.target.value })}
                             error={errors.name}
-                            maxLength={80}
+                            maxLength={40}
                         />
                         <Input
                             label="Description"
                             value={draft.description}
                             onChange={(event) => change({ description: event.target.value })}
                             error={errors.description}
-                            maxLength={300}
+                            maxLength={1000}
                         />
                         <label className="block">
                             <span className="text-sm font-semibold text-ink">Category</span>

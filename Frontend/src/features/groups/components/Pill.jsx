@@ -1,4 +1,4 @@
-// FRONTEND ONLY: small coloured label. No backend calls.
+// Small coloured label.
 
 import { cn } from '../../../lib/utils';
 

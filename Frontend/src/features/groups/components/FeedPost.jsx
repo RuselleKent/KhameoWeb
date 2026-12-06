@@ -1,4 +1,4 @@
-// FRONTEND ONLY: one post in a group's Feed. No backend calls, no real audio.
+// One post in a public group's Feed: who, the prompt, the recording bar and the Clap button.
 
 import { cn } from '../../../lib/utils';
 import AudioClip from './AudioClip';

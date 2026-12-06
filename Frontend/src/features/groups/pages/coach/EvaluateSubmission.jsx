@@ -1,60 +1,63 @@
-// FRONTEND ONLY: a Coach grades one submission (/groups/:groupId/review/:submissionId). Sample data is at the bottom.
-// No real audio, and nothing is saved: scores, notes and feedback live on this screen only.
+// Grading one submission (/groups/:groupId/review/:submissionId) in a private group, for its Coach, a Co-Host
+// who may grade, or the Primary Host. From getSubmission() and saveGrade() in grading.api.js
+// (docs/api-grading.md sections 2–3). The AI draft, transcript and delivery numbers come from the Brain;
+// the recording itself streams from the Brain too, so here the player only places timestamp notes.
 
-import { useEffect, useState } from 'react';
-import { ArrowLeft, ArrowRight, Pause, Play, Plus } from 'lucide-react';
+import { useCallback, useState } from 'react';
+import { ArrowLeft, ArrowRight, Plus } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
 import ConfirmDialog from '../../../../components/ui/ConfirmDialog';
+import { formatEventTime } from '../../../../lib/formatDate';
+import { getFieldErrors } from '../../../../lib/apiErrors';
 import { cn } from '../../../../lib/utils';
+import useLoad from '../../../settings/useLoad';
+import PageState from '../../components/PageState';
 import Panel from '../../components/Panel';
 import Pill from '../../components/Pill';
+import { formatSeconds, initials } from '../../components/timeAgo';
+import { getSubmission, saveGrade } from '../../grading.api';
 
-/** Finds the submission, or explains that only the sample one has data. */
 export default function EvaluateSubmission() {
     const { groupId, submissionId } = useParams();
-    const submission = SAMPLE_SUBMISSIONS[submissionId];
-    const queueTo = `/groups/${groupId}`;
+    const load = useCallback(() => getSubmission(groupId, submissionId), [groupId, submissionId]);
+    const { data, loading, error, reload } = useLoad(load);
 
-    if (!submission) {
-        return (
-            <section className="mx-auto max-w-[560px] py-16 text-center">
-                <title>Evaluate · Khameo</title>
-                <h1 className="text-[28px] leading-tight text-ink">Not built yet</h1>
-                <p className="mt-2 text-sm text-muted">Only Joel Mercado’s submission has sample data.</p>
-                <Button to={queueTo} variant="secondary" className="mt-6">
-                    Back to Review queue
-                </Button>
-            </section>
-        );
-    }
-
-    // `key` resets the screen when Previous / Next opens another submission.
-    return <EvaluateView key={submissionId} submission={submission} groupId={groupId} />;
+    return (
+        <section>
+            <title>Evaluate · Khameo</title>
+            <PageState loading={loading} error={error} onRetry={reload} label="this submission" className="h-[520px]">
+                {/* `key` resets the screen when Previous / Next opens another submission. */}
+                {data && <EvaluateView key={data.id} submission={data} groupId={groupId} />}
+            </PageState>
+        </section>
+    );
 }
 
 /** The grading screen: recording, telemetry, transcript, notes and feedback on the left; scores on the right. */
-function EvaluateView({ submission, groupId }) {
+function EvaluateView({ submission: initial, groupId }) {
     const navigate = useNavigate();
+    const [submission, setSubmission] = useState(initial);
     const [scores, setScores] = useState(() =>
-        Object.fromEntries(submission.criteria.map((item) => [item.id, item.yours ?? item.ai])),
+        Object.fromEntries(initial.criteria.map((item) => [item.id, item.yours ?? item.ai ?? ''])),
     );
-    const [notes, setNotes] = useState(submission.notes);
+    const [notes, setNotes] = useState(() => initial.notes.map((note, index) => ({ ...note, id: index + 1 })));
     const [editingNoteId, setEditingNoteId] = useState(null);
-    const [feedback, setFeedback] = useState(submission.feedback);
-    const [status, setStatus] = useState('Under evaluation');
+    const [feedback, setFeedback] = useState(initial.feedback);
+    const [saving, setSaving] = useState(null);
+    const [status, setStatus] = useState(initial.final_score === null ? 'Under evaluation' : `Graded · ${initial.final_score}`);
+    const [error, setError] = useState('');
     const [confirmSubmit, setConfirmSubmit] = useState(false);
 
-    const queueTo = `/groups/${groupId}`;
-    const position = QUEUE_ORDER.indexOf(submission.id);
-    const previousId = QUEUE_ORDER[position - 1];
-    const nextId = QUEUE_ORDER[position + 1];
+    const groupTo = `/groups/${groupId}`;
+    const activityTo = `${groupTo}/activities/${submission.activity.id}`;
+    const duration = submission.duration_seconds ?? submission.time_limit_minutes * 60;
+    const locked = submission.locked;
 
-    // Weighted average of the AI's scores and of yours; the difference is "Your adjustments".
-    const aiDraft = weightedScore(submission.criteria, (item) => item.ai);
-    const yourScore = weightedScore(submission.criteria, (item) => scores[item.id]);
-    const adjustment = yourScore - aiDraft;
-    const finalScore = Math.max(0, yourScore - submission.latePenalty);
+    // The AI's draft (pillars only) and your weighted score; the difference is "Your adjustments".
+    const aiDraft = submission.ai_score;
+    const yourScore = weighted(submission.criteria, (item) => (scores[item.id] === '' ? item.ai : Number(scores[item.id])));
+    const missing = submission.criteria.filter((item) => scores[item.id] === '' && item.ai === null);
 
     function addNote(seconds) {
         const note = { id: Date.now(), time: seconds, text: '' };
@@ -66,15 +69,36 @@ function EvaluateView({ submission, groupId }) {
         setNotes((items) => items.map((note) => (note.id === id ? { ...note, text } : note)));
     }
 
-    // FRONTEND ONLY: nothing is saved; it just goes back to the Review queue.
-    // Replace with the backend "finalize evaluation" call.
-    function submitGrade() {
-        setConfirmSubmit(false);
-        navigate(queueTo);
+    async function save(submit) {
+        setSaving(submit ? 'submit' : 'draft');
+        setError('');
+        try {
+            const saved = await saveGrade(groupId, submission.id, {
+                scores: Object.fromEntries(
+                    Object.entries(scores).map(([id, value]) => [id, value === '' ? null : Number(value)]),
+                ),
+                notes: notes.map(({ time, text }) => ({ time, text })),
+                feedback,
+                submit,
+            });
+            setSubmission(saved);
+            if (submit) {
+                setConfirmSubmit(false);
+                navigate(saved.next_id ? `${groupTo}/review/${saved.next_id}` : activityTo);
+                return;
+            }
+            setStatus('Draft saved');
+        } catch (failure) {
+            const fields = getFieldErrors(failure);
+            setError(fields.scores ?? failure.response?.data?.message ?? 'Couldn’t save. Try again.');
+            setConfirmSubmit(false);
+        } finally {
+            setSaving(null);
+        }
     }
 
     return (
-        <section>
+        <>
             <title>{`Evaluate ${submission.member} · Khameo`}</title>
 
             <nav aria-label="Breadcrumb" className="mb-4 text-xs text-muted">
@@ -82,14 +106,14 @@ function EvaluateView({ submission, groupId }) {
                     Groups
                 </Link>
                 {' / '}
-                <Link to={queueTo} className="hover:text-ink">
-                    {submission.groupName}
+                <Link to={groupTo} className="hover:text-ink">
+                    {submission.group}
                 </Link>
                 {' / '}
-                <Link to={queueTo} className="hover:text-ink">
-                    Review queue
+                <Link to={activityTo} className="hover:text-ink">
+                    {submission.activity.title}
                 </Link>
-                {` / ${submission.activity} / `}
+                {' / '}
                 <span className="text-ink">{submission.member}</span>
             </nav>
 
@@ -99,23 +123,26 @@ function EvaluateView({ submission, groupId }) {
                 </span>
                 <div className="min-w-0 flex-1">
                     <h1 className="text-2xl leading-tight text-ink">Evaluate: {submission.member}</h1>
-                    <p className="mt-1 text-xs text-muted">{submission.details}</p>
+                    <p className="mt-1 text-xs text-muted">
+                        {submission.activity.title} · {submission.activity.type} · {submission.unit} · submitted{' '}
+                        {formatEventTime(submission.submitted_at)} · attempt {submission.attempt} of {submission.attempts}
+                    </p>
                 </div>
-                <span className="text-xs font-semibold text-[#B84A0F]">{status}</span>
+                <span className="text-xs font-semibold text-[#B84A0F]">{locked ? 'Results published' : status}</span>
                 <Button
-                    to={previousId ? `/groups/${groupId}/review/${previousId}` : undefined}
+                    to={submission.previous_id ? `${groupTo}/review/${submission.previous_id}` : undefined}
                     variant="neutral"
                     size="sm"
-                    disabled={!previousId}
+                    disabled={!submission.previous_id}
                 >
                     <ArrowLeft aria-hidden="true" className="size-4" />
                     Previous
                 </Button>
                 <Button
-                    to={nextId ? `/groups/${groupId}/review/${nextId}` : undefined}
+                    to={submission.next_id ? `${groupTo}/review/${submission.next_id}` : undefined}
                     variant="neutral"
                     size="sm"
-                    disabled={!nextId}
+                    disabled={!submission.next_id}
                 >
                     Next
                     <ArrowRight aria-hidden="true" className="size-4" />
@@ -124,25 +151,64 @@ function EvaluateView({ submission, groupId }) {
 
             <div className="mt-6 grid grid-cols-[1fr_340px] items-start gap-4">
                 <div className="space-y-4">
-                    <RecordingPanel submission={submission} notes={notes} onAddNote={addNote} />
-                    <TelemetryPanel telemetry={submission.telemetry} />
-                    <TranscriptPanel transcript={submission.transcript} notes={notes} />
+                    <RecordingPanel submission={submission} duration={duration} notes={notes} onAddNote={locked ? null : addNote} />
 
-                    <Panel
-                        title={`Timestamp notes · ${notes.length}`}
-                        action={<span className="text-xs text-muted">Sorted by time</span>}
-                    >
+                    {submission.telemetry.length > 0 && (
+                        <Panel title="Delivery telemetry" action={<span className="text-xs text-muted">Measured from the audio by Khameo</span>}>
+                            <div className="mt-3 grid grid-cols-4 gap-3">
+                                {submission.telemetry.map((item) => (
+                                    <div
+                                        key={item.label}
+                                        className={cn(
+                                            'rounded-xl border p-3',
+                                            item.warn ? 'border-accent/30 bg-accent-soft' : 'border-divider bg-canvas',
+                                        )}
+                                    >
+                                        <p className="text-xs text-muted">{item.label}</p>
+                                        <p className="mt-0.5 font-display text-xl text-ink">{item.value}</p>
+                                        <p className={cn('mt-0.5 text-xs', item.warn ? 'text-[#B84A0F]' : 'text-muted')}>{item.note}</p>
+                                    </div>
+                                ))}
+                            </div>
+                        </Panel>
+                    )}
+
+                    <Panel title="Transcript" action={<Pill tone="warning">Fillers</Pill>}>
+                        {submission.transcript.length > 0 ? (
+                            <ul className="mt-3 space-y-3">
+                                {submission.transcript.map((line, index) => {
+                                    const end = submission.transcript[index + 1]?.time ?? Infinity;
+                                    const hasNote = notes.some((note) => note.time >= line.time && note.time < end);
+                                    return (
+                                        <li key={line.time} className="flex items-start gap-4">
+                                            <span className="w-8 shrink-0 text-xs text-muted tabular-nums">{formatSeconds(line.time)}</span>
+                                            <p className="flex-1 text-sm text-ink">
+                                                <HighlightFillers text={line.text} />
+                                            </p>
+                                            {hasNote && <Pill tone="warning">Note</Pill>}
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        ) : (
+                            <p className="mt-3 text-sm text-muted">The transcript shows once Khameo has processed the recording.</p>
+                        )}
+                    </Panel>
+
+                    <Panel title={`Timestamp notes · ${notes.length}`} action={<span className="text-xs text-muted">Sorted by time</span>}>
+                        {notes.length === 0 && <p className="mt-3 text-sm text-muted">Add a note at the playhead to mark a moment.</p>}
                         <ul className="mt-3">
                             {notes.map((note) => (
                                 <li key={note.id} className="flex items-center gap-3 border-t border-divider py-3">
                                     <span className="rounded-md bg-accent-soft px-2 py-0.5 text-xs font-semibold text-[#B84A0F] tabular-nums">
-                                        {formatTime(note.time)}
+                                        {formatSeconds(note.time)}
                                     </span>
                                     {editingNoteId === note.id ? (
                                         <input
                                             autoFocus
-                                            aria-label={`Note at ${formatTime(note.time)}`}
+                                            aria-label={`Note at ${formatSeconds(note.time)}`}
                                             value={note.text}
+                                            maxLength={300}
                                             onChange={(event) => updateNote(note.id, event.target.value)}
                                             onKeyDown={(event) => event.key === 'Enter' && setEditingNoteId(null)}
                                             placeholder="Write a note for this moment"
@@ -151,21 +217,32 @@ function EvaluateView({ submission, groupId }) {
                                     ) : (
                                         <span className="flex-1 text-sm text-ink">{note.text || 'Empty note'}</span>
                                     )}
-                                    <button
-                                        type="button"
-                                        onClick={() => setEditingNoteId(editingNoteId === note.id ? null : note.id)}
-                                        className="text-xs font-semibold text-brand hover:underline"
-                                    >
-                                        {editingNoteId === note.id ? 'Done' : 'Edit'}
-                                    </button>
+                                    {!locked && (
+                                        <>
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditingNoteId(editingNoteId === note.id ? null : note.id)}
+                                                className="text-xs font-semibold text-brand hover:underline"
+                                            >
+                                                {editingNoteId === note.id ? 'Done' : 'Edit'}
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setNotes((items) => items.filter((item) => item.id !== note.id))}
+                                                className="text-xs font-semibold text-danger hover:underline"
+                                            >
+                                                Remove
+                                            </button>
+                                        </>
+                                    )}
                                 </li>
                             ))}
                         </ul>
                     </Panel>
 
                     <Panel
-                        title="Overall feedback from your coach"
-                        subtitle={`${firstName(submission.member)} sees this with the score after you finalize.`}
+                        title="Overall feedback"
+                        subtitle={`${submission.member.split(' ')[0]} sees this with the score once results are published.`}
                     >
                         <label htmlFor="overall-feedback" className="sr-only">
                             Overall feedback
@@ -173,9 +250,11 @@ function EvaluateView({ submission, groupId }) {
                         <textarea
                             id="overall-feedback"
                             rows={3}
+                            maxLength={2000}
                             value={feedback}
+                            disabled={locked}
                             onChange={(event) => setFeedback(event.target.value)}
-                            className="mt-3 w-full resize-none rounded-xl border border-field px-3 py-2.5 text-sm text-ink outline-none focus:border-field-filled"
+                            className="mt-3 w-full resize-none rounded-xl border border-field px-3 py-2.5 text-sm text-ink outline-none focus:border-field-filled disabled:bg-canvas"
                         />
                     </Panel>
                 </div>
@@ -183,64 +262,79 @@ function EvaluateView({ submission, groupId }) {
                 <aside className="sticky top-8">
                     <Panel
                         title="Grading criteria"
-                        subtitle="One question is one section, so these pillars are the section score. AI drafts each score; change any you disagree with."
-                        action={<Pill tone="success">Pinned</Pill>}
+                        subtitle="AI drafts the four pillars; change any you disagree with. Custom criteria are graded by hand."
                     >
                         <ul className="mt-3">
                             {submission.criteria.map((item) => (
                                 <li key={item.id} className="flex items-center gap-2 border-b border-divider py-3">
-                                    <span className="text-sm font-semibold text-ink">{item.label}</span>
+                                    <span className="min-w-0 truncate text-sm font-semibold text-ink">{item.label}</span>
                                     <Pill>{item.weight}%</Pill>
-                                    <span className="ml-auto text-xs text-[#3756A6]">AI {item.ai}</span>
+                                    <span className="ml-auto text-xs text-[#3756A6]">{item.ai === null ? 'By hand' : `AI ${item.ai}`}</span>
                                     <input
                                         type="number"
                                         min={0}
                                         max={100}
                                         aria-label={`${item.label} score`}
                                         value={scores[item.id]}
+                                        disabled={locked}
                                         onChange={(event) =>
-                                            setScores((current) => ({
-                                                ...current,
-                                                [item.id]: clampScore(event.target.value),
-                                            }))
+                                            setScores((current) => ({ ...current, [item.id]: clampScore(event.target.value) }))
                                         }
-                                        className="h-9 w-12 rounded-lg border border-ink/60 text-center text-sm font-semibold text-ink outline-none focus:border-brand [&::-webkit-inner-spin-button]:appearance-none"
+                                        className={cn(
+                                            'h-9 w-12 rounded-lg border text-center text-sm font-semibold text-ink outline-none focus:border-brand [&::-webkit-inner-spin-button]:appearance-none',
+                                            scores[item.id] === '' && item.ai === null ? 'border-danger' : 'border-ink/60',
+                                        )}
                                     />
                                 </li>
                             ))}
                         </ul>
 
                         <dl className="mt-4 space-y-1.5 rounded-xl bg-canvas p-3 text-xs">
-                            <SummaryRow label="AI draft · standard criteria" value={aiDraft} />
+                            <SummaryRow label="AI draft · pillars" value={submission.ai_score ?? '—'} />
                             <SummaryRow
                                 label="Your adjustments"
-                                value={adjustment >= 0 ? `+${adjustment}` : `−${Math.abs(adjustment)}`}
+                                value={aiDraft === null ? '—' : `${yourScore - aiDraft >= 0 ? '+' : '−'}${Math.abs(yourScore - aiDraft)}`}
                             />
-                            {submission.latePenalty > 0 && (
-                                <SummaryRow
-                                    label={`Late penalty · ${submission.lateBy}`}
-                                    value={`−${submission.latePenalty}`}
-                                    danger
-                                />
-                            )}
                             <div className="flex items-baseline justify-between pt-1">
                                 <dt className="text-sm font-semibold text-ink">Final score</dt>
-                                <dd className="font-display text-3xl text-brand-dark tabular-nums">{finalScore}</dd>
+                                <dd className="font-display text-3xl text-brand-dark tabular-nums">
+                                    {locked ? submission.final_score : yourScore}
+                                </dd>
                             </div>
                         </dl>
 
-                        <Button size="sm" className="mt-4 w-full" onClick={() => setConfirmSubmit(true)}>
-                            Submit grade
-                        </Button>
-                        {/* FRONTEND ONLY: the draft stays on this screen only. */}
-                        <Button
-                            variant="neutral"
-                            size="sm"
-                            className="mt-2 w-full"
-                            onClick={() => setStatus('Draft saved')}
-                        >
-                            Save draft
-                        </Button>
+                        {error && <p className="mt-3 text-xs text-danger">{error}</p>}
+
+                        {locked ? (
+                            <p className="mt-4 text-xs text-muted">
+                                Graded by {submission.graded_by ?? 'staff'}. Results are published, so the grade can’t change.
+                            </p>
+                        ) : (
+                            <>
+                                <Button
+                                    size="sm"
+                                    className="mt-4 w-full"
+                                    disabled={missing.length > 0 || Boolean(saving)}
+                                    onClick={() => setConfirmSubmit(true)}
+                                >
+                                    {submission.final_score === null ? 'Submit grade' : 'Update grade'}
+                                </Button>
+                                {missing.length > 0 && (
+                                    <p className="mt-2 text-xs text-danger">Score {missing.map((item) => item.label).join(', ')} first.</p>
+                                )}
+                                <Button
+                                    variant="neutral"
+                                    size="sm"
+                                    className="mt-2 w-full"
+                                    loading={saving === 'draft'}
+                                    loadingText="Saving…"
+                                    disabled={Boolean(saving)}
+                                    onClick={() => save(false)}
+                                >
+                                    Save draft
+                                </Button>
+                            </>
+                        )}
                     </Panel>
                 </aside>
             </div>
@@ -250,83 +344,56 @@ function EvaluateView({ submission, groupId }) {
                 title={`Submit grade for ${submission.member}?`}
                 confirmLabel="Submit grade"
                 variant="primary"
-                onConfirm={submitGrade}
+                loading={saving === 'submit'}
+                loadingText="Submitting…"
+                onConfirm={() => save(true)}
                 onCancel={() => setConfirmSubmit(false)}
             >
-                Final score {finalScore}. {firstName(submission.member)} sees the score, your notes and your feedback
-                once you submit.
+                Final score {yourScore}. They see the score, your notes and your feedback once the Primary Host publishes
+                the Unit’s results.
             </ConfirmDialog>
-        </section>
+        </>
     );
 }
 
-/** Prompt, timing boxes and the player with note markers. Playing only moves the playhead; there's no real audio. */
-function RecordingPanel({ submission, notes, onAddNote }) {
-    const { recording } = submission;
-    const [playhead, setPlayhead] = useState(recording.startAt);
-    const [playing, setPlaying] = useState(false);
-    // Stops by itself at the end of the recording.
-    const isPlaying = playing && playhead < recording.duration;
+/**
+ * Prompt, timing boxes and the playhead with note markers. The recording itself streams from the Brain
+ * (stream only, no download); here you move the playhead to place timestamp notes.
+ */
+function RecordingPanel({ submission, duration, notes, onAddNote }) {
+    const [playhead, setPlayhead] = useState(0);
+    const progress = duration ? playhead / duration : 0;
 
-    // FRONTEND ONLY: fake playback, one second per second.
-    useEffect(() => {
-        if (!isPlaying) return undefined;
-        const timer = setInterval(() => {
-            setPlayhead((seconds) => Math.min(seconds + 1, recording.duration));
-        }, 1000);
-        return () => clearInterval(timer);
-    }, [isPlaying, recording.duration]);
-
-    const progress = playhead / recording.duration;
+    const facts = [
+        ['Answer length', formatSeconds(submission.duration_seconds)],
+        ['Time limit', `${submission.time_limit_minutes}:00`],
+        ['Attempt', `${submission.attempt} of ${submission.attempts}`],
+    ];
 
     return (
-        <Panel
-            title="Recording and prompt"
-            action={
-                <div className="flex gap-2">
-                    <Pill>Stream only · no download</Pill>
-                    <Pill tone="success">Prompt shown at start</Pill>
-                </div>
-            }
-        >
+        <Panel title="Recording and prompt" action={<Pill>Stream only · no download</Pill>}>
             <div className="mt-3 rounded-xl bg-accent-soft/60 p-4">
-                <p className="text-xs font-semibold text-[#B84A0F]">PROMPT · he saw this when he pressed Start</p>
-                <p className="mt-1 text-lg text-ink">{submission.prompt}</p>
+                <p className="text-xs font-semibold text-[#B84A0F]">PROMPT · shown when they pressed Start</p>
+                <p className="mt-1 text-lg text-ink">{submission.prompt ?? '—'}</p>
             </div>
 
             <div className="mt-3 grid grid-cols-3 gap-3">
-                {recording.facts.map((fact) => (
-                    <div key={fact.label} className="rounded-xl border border-divider px-3 py-2">
-                        <p className="text-xs text-muted">{fact.label}</p>
-                        <p className="text-sm font-semibold text-ink">{fact.value}</p>
+                {facts.map(([label, value]) => (
+                    <div key={label} className="rounded-xl border border-divider px-3 py-2">
+                        <p className="text-xs text-muted">{label}</p>
+                        <p className="text-sm font-semibold text-ink">{value}</p>
                     </div>
                 ))}
             </div>
 
             <div className="mt-4 flex items-center gap-4">
+                {/* Clicking the bar moves the playhead there. */}
                 <button
                     type="button"
-                    onClick={() => {
-                        if (playhead >= recording.duration) setPlayhead(0);
-                        setPlaying(!isPlaying);
-                    }}
-                    aria-label={isPlaying ? 'Pause recording' : 'Play recording'}
-                    className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-dark text-white"
-                >
-                    {isPlaying ? (
-                        <Pause aria-hidden="true" className="size-4 fill-current" />
-                    ) : (
-                        <Play aria-hidden="true" className="size-4 fill-current" />
-                    )}
-                </button>
-
-                {/* Clicking the waveform moves the playhead there. */}
-                <button
-                    type="button"
-                    aria-label="Seek"
+                    aria-label="Move the playhead"
                     onClick={(event) => {
                         const box = event.currentTarget.getBoundingClientRect();
-                        setPlayhead(Math.round(((event.clientX - box.left) / box.width) * recording.duration));
+                        setPlayhead(Math.round(((event.clientX - box.left) / box.width) * duration));
                     }}
                     className="relative flex h-10 flex-1 items-center gap-[3px]"
                 >
@@ -335,82 +402,29 @@ function RecordingPanel({ submission, notes, onAddNote }) {
                             key={note.id}
                             aria-hidden="true"
                             className="absolute -top-1.5 size-2 -translate-x-1/2 rounded-full bg-accent"
-                            style={{ left: `${(note.time / recording.duration) * 100}%` }}
+                            style={{ left: `${(note.time / duration) * 100}%` }}
                         />
                     ))}
                     {WAVE_BARS.map((height, index) => (
                         <span
                             key={index}
                             aria-hidden="true"
-                            className={cn(
-                                'flex-1 rounded-full',
-                                index / WAVE_BARS.length < progress ? 'bg-brand-dark' : 'bg-line',
-                            )}
+                            className={cn('flex-1 rounded-full', index / WAVE_BARS.length < progress ? 'bg-brand-dark' : 'bg-line')}
                             style={{ height: `${height}%` }}
                         />
                     ))}
                 </button>
 
                 <span className="shrink-0 text-xs font-semibold text-ink tabular-nums">
-                    {formatTime(playhead)} / {formatTime(recording.duration)}
+                    {formatSeconds(playhead)} / {formatSeconds(duration)}
                 </span>
-                <Button variant="ghostBrand" size="sm" className="bg-brand-soft" onClick={() => onAddNote(playhead)}>
-                    <Plus aria-hidden="true" className="size-4" />
-                    Note at playhead
-                </Button>
+                {onAddNote && (
+                    <Button variant="ghostBrand" size="sm" className="bg-brand-soft" onClick={() => onAddNote(playhead)}>
+                        <Plus aria-hidden="true" className="size-4" />
+                        Note at playhead
+                    </Button>
+                )}
             </div>
-        </Panel>
-    );
-}
-
-/** Numbers measured from the audio. Tiles outside the target are orange. */
-function TelemetryPanel({ telemetry }) {
-    return (
-        <Panel
-            title="Delivery telemetry"
-            action={<span className="text-xs text-muted">Measured from the audio by Khameo</span>}
-        >
-            <div className="mt-3 grid grid-cols-4 gap-3">
-                {telemetry.map((item) => (
-                    <div
-                        key={item.label}
-                        className={cn(
-                            'rounded-xl border p-3',
-                            item.warn ? 'border-accent/30 bg-accent-soft' : 'border-divider bg-canvas',
-                        )}
-                    >
-                        <p className="text-xs text-muted">{item.label}</p>
-                        <p className="mt-0.5 font-display text-xl text-ink">{item.value}</p>
-                        <p className={cn('mt-0.5 text-xs', item.warn ? 'text-[#B84A0F]' : 'text-muted')}>
-                            {item.note}
-                        </p>
-                    </div>
-                ))}
-            </div>
-        </Panel>
-    );
-}
-
-/** Transcript with filler words in orange, and a "Note" tag on lines that have a note. */
-function TranscriptPanel({ transcript, notes }) {
-    return (
-        <Panel title="Transcript" action={<Pill tone="warning">Fillers</Pill>}>
-            <ul className="mt-3 space-y-3">
-                {transcript.map((line, index) => {
-                    const end = transcript[index + 1]?.time ?? Infinity;
-                    const hasNote = notes.some((note) => note.time >= line.time && note.time < end);
-
-                    return (
-                        <li key={line.time} className="flex items-start gap-4">
-                            <span className="w-8 shrink-0 text-xs text-muted tabular-nums">{formatTime(line.time)}</span>
-                            <p className="flex-1 text-sm text-ink">
-                                <HighlightFillers text={line.text} />
-                            </p>
-                            {hasNote && <Pill tone="warning">Note</Pill>}
-                        </li>
-                    );
-                })}
-            </ul>
         </Panel>
     );
 }
@@ -427,111 +441,31 @@ function HighlightFillers({ text }) {
     );
 }
 
-function SummaryRow({ label, value, danger = false }) {
+function SummaryRow({ label, value }) {
     return (
         <div className="flex justify-between gap-3">
             <dt className="text-muted">{label}</dt>
-            <dd className={cn('font-semibold tabular-nums', danger ? 'text-danger' : 'text-ink')}>{value}</dd>
+            <dd className="font-semibold text-ink tabular-nums">{value}</dd>
         </div>
     );
 }
 
-// ---------------------------------------------------------------------------
-// Helpers
-// ---------------------------------------------------------------------------
-
-/** 65 → "1:05" */
-function formatTime(seconds) {
-    return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
-function initials(name) {
-    return name
-        .split(' ')
-        .map((part) => part[0])
-        .join('')
-        .slice(0, 2)
-        .toUpperCase();
-}
-
-function firstName(name) {
-    return name.split(' ')[0];
-}
-
-/** Keeps a typed score between 0 and 100. */
+/** Keeps a typed score between 0 and 100; an empty box stays empty. */
 function clampScore(value) {
-    return Math.min(100, Math.max(0, Number(value) || 0));
+    if (value === '') return '';
+    return Math.min(100, Math.max(0, Math.round(Number(value) || 0)));
 }
 
-/** Weighted average of the criteria, rounded: Σ(score × weight) / Σ(weight). */
-function weightedScore(criteria, scoreOf) {
+/** Σ(score × weight) / Σ(weight), rounded. Criteria without a score count as 0; null when nothing is scored. */
+function weighted(criteria, scoreOf) {
+    const scored = criteria.filter((item) => scoreOf(item) !== null && scoreOf(item) !== undefined);
+    if (scored.length === 0) return null;
     const totalWeight = criteria.reduce((sum, item) => sum + item.weight, 0);
-    const total = criteria.reduce((sum, item) => sum + scoreOf(item) * item.weight, 0);
-    return Math.round(total / totalWeight);
+    return Math.round(criteria.reduce((sum, item) => sum + (scoreOf(item) ?? 0) * item.weight, 0) / totalWeight);
 }
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: placeholder data for this page. Replace with the backend later.
-// ---------------------------------------------------------------------------
 
 const FILLERS = ['um', 'uh', 'like'];
 const FILLER_PATTERN = /\b(um|uh|like)\b/gi;
 
 // Decorative waveform heights (percent).
 const WAVE_BARS = Array.from({ length: 70 }, (_, index) => 30 + ((index * 37) % 70));
-
-// Same order as the Review queue, for Previous / Next (ids match CoachReviewQueue).
-const QUEUE_ORDER = ['1', '2', '3', '4', '5', '6', '7'];
-
-const SAMPLE_SUBMISSIONS = {
-    1: {
-        id: '1',
-        groupName: 'Bulacan Speakers Guild',
-        member: 'Joel Mercado',
-        activity: 'Informative speech',
-        details: 'Informative speech · Practice question · Submitted Oct 22 · due Oct 21 · Attempt 2 of 2 (his pick)',
-        prompt: 'In 60 seconds, hook us on a product you use every day.',
-        latePenalty: 10,
-        lateBy: '1 day',
-        recording: {
-            duration: 65,
-            startAt: 34,
-            facts: [
-                { label: 'Prep time used', value: '24 of 30 s' },
-                { label: 'Answer length', value: '1:05 · limit 1:00' },
-                { label: 'Started answering', value: '0:03 after prompt' },
-            ],
-        },
-        telemetry: [
-            { label: 'Pace', value: '164 wpm', note: 'Target 130–160', warn: true },
-            { label: 'Filler words', value: '6', note: '5.5 per minute', warn: true },
-            { label: 'Long pauses', value: '0', note: 'Over 2 seconds' },
-            { label: 'Volume', value: 'Strong', note: '94% within range' },
-            { label: 'Pitch variety', value: 'Lively', note: 'Good energy' },
-            { label: 'Speaking time', value: '1:05', note: 'Limit 1:00 · 5 s over', warn: true },
-            { label: 'Hook in first 10 s', value: 'Yes', note: 'Question at 0:02' },
-            { label: 'Words', value: '178', note: 'Clear on 92%' },
-        ],
-        transcript: [
-            { time: 0, text: 'Okay so, um, how many times did you check your phone today?' },
-            { time: 12, text: 'For me it was, like, forty times, and half of that was my notes app.' },
-            { time: 34, text: 'So I switched to a paper card in my pocket, and, um, it changed my mornings.' },
-            { time: 58, text: 'Try it for one week. Thank you.' },
-        ],
-        notes: [
-            { id: 1, time: 0, text: 'Great hook question. Drop “okay so” and start with it.' },
-            { id: 2, time: 34, text: 'You speed up here, about 175 wpm. Breathe before the switch.' },
-            { id: 3, time: 58, text: 'Good short close, but you ran 5 seconds over.' },
-        ],
-        feedback:
-            'Your opening question hooks us right away, and your energy is great. Start straight with the question, ' +
-            'slow down at the switch to the paper card, and trim one sentence so you finish under a minute.',
-        // `ai` is the AI's draft score; `yours` is what the Coach already changed it to (their saved draft).
-        criteria: [
-            { id: 'content', label: 'Content', weight: 30, ai: 72, yours: 76 },
-            { id: 'delivery', label: 'Delivery', weight: 20, ai: 66, yours: 70 },
-            { id: 'structure', label: 'Structure', weight: 25, ai: 72, yours: 72 },
-            { id: 'engagement', label: 'Engagement', weight: 15, ai: 74, yours: 74 },
-        ],
-    },
-};

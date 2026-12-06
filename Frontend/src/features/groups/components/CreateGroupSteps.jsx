@@ -1,13 +1,14 @@
-// FRONTEND ONLY: no backend yet. The five-step bar at the top of "Create group".
+// The step bar at the top of "Create group". Rules, default settings and Coaches are set up in the new
+// group's History & settings and Members & hosts once it exists.
 
 import { cn } from '../../../lib/utils';
 
-const CREATE_GROUP_STEPS = ['Basics', 'Type and access', 'Rules', 'Default settings', 'Coaches'];
+const CREATE_GROUP_STEPS = ['Basics', 'School or community'];
 
 /** `current` is the 0-based step being shown. */
 export default function CreateGroupSteps({ current }) {
     return (
-        <ol className="grid grid-cols-5 gap-3">
+        <ol className="grid grid-cols-2 gap-3">
             {CREATE_GROUP_STEPS.map((label, index) => (
                 <li key={label} aria-current={index === current ? 'step' : undefined}>
                     <span
