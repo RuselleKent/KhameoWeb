@@ -17,7 +17,9 @@ class Settings(BaseSettings):
     # Google AI Studio key. Empty means every Gemini feature answers 503.
     gemini_api_key: str = ""
     # Text and documents (setup AI, scoring, feedback).
-    text_model: str = "gemini-flash-latest"
+    text_model: str = "gemini-3.8-flash"
+    # How hard the text model thinks: minimal, low, medium or high ("" = the model's default, which is slow).
+    text_thinking_level: str = "low"
     # Real-time transcription during the simulation.
     live_model: str = "gemini-3.5-transcribe-live"
     # Accurate transcription of the saved recording, with word timings (scoring).
@@ -43,6 +45,8 @@ class Settings(BaseSettings):
     live_max_minutes: int = 95
     # Where recordings and transcripts are kept until Phase 4 moves them to storage.
     recordings_dir: str = "recordings"
+    # Local only: where the dev document routes save slide pictures so the Brain can serve them.
+    dev_files_dir: str = "dev-files"
     # Web pages allowed to open a live session (the frontend). Empty means any, only when local.
     allowed_origins: list[str] = [
         "http://localhost:5173",

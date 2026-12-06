@@ -1,8 +1,12 @@
-// FRONTEND ONLY: no backend yet (generateQuestions in setup.api.js answers from sample data).
-// Setup step 4 for Practice question: what you'll be asked about, AI-written questions (3 tries per setup)
-// and your own, up to 10. Drag the handle (or ↑ ↓ on it) to reorder; edit or delete any question.
+// FRONTEND ONLY: no backend yet (generateQuestions in setup.api.js asks your local Brain, see QUESTIONS_FROM).
+// Setup step 4 for Practice question: what you'll be asked about, AI-written questions and your own.
+// - The AI writes from your topic and description, a few at a time, each with a hint. A setup can get 10 AI
+//   questions in all: generating 1 leaves 9, and so on. New ones are added to the list; nothing is replaced.
+// - Your own questions have no limit.
+// - If the AI is down, it says so and nothing is used up; you can keep adding your own questions.
+// Drag the handle (or ↑ ↓ on it) to reorder; edit or delete any question.
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GripVertical, Minus, Pencil, Plus, Sparkles, Trash2 } from 'lucide-react';
 import Button from '../../../../components/ui/Button';
 import FieldError from '../../../../components/ui/FieldError';
@@ -10,7 +14,7 @@ import { cn } from '../../../../lib/utils';
 import Panel from '../../../groups/components/Panel';
 import Pill from '../../../groups/components/Pill';
 import { generateQuestions } from '../setup.api';
-import { MAX_QUESTIONS, selectedAudiences } from '../setupDraft';
+import { AI_QUESTIONS, selectedAudiences } from '../setupDraft';
 
 const fieldClass =
     'w-full rounded-xl border border-field bg-white px-4 text-sm text-ink outline-none focus:border-brand';
@@ -19,54 +23,58 @@ const iconButton = 'grid size-8 place-items-center rounded-lg text-muted hover:b
 export default function QuestionsEditor({ draft, setContent }) {
     const { content } = draft;
     const { questions } = content;
-    const ownCount = questions.filter((question) => !question.ai).length;
-    const aiCount = questions.length - ownCount;
-    // New AI questions replace the old ones, so only your own questions take up room.
-    const room = MAX_QUESTIONS - ownCount;
-    const [count, setCount] = useState(() => Math.max(1, Math.min(3, room)));
+    // Drafts saved before the 10-question allowance have no aiQuestionsLeft yet.
+    const left = content.aiQuestionsLeft ?? AI_QUESTIONS;
+    const [count, setCount] = useState(3);
     const [generating, setGenerating] = useState(false);
+    const controller = useRef(null);
     const [generateError, setGenerateError] = useState('');
     const [text, setText] = useState('');
     const [editingId, setEditingId] = useState(null);
     const [dragId, setDragId] = useState(null);
 
-    const wanted = Math.min(count, room);
-    const full = questions.length >= MAX_QUESTIONS;
+    const wanted = Math.max(1, Math.min(count, left));
+
+    // Leaving the step stops a request that's still running.
+    useEffect(() => () => controller.current?.abort(), []);
 
     function setQuestions(list) {
         setContent({ questions: list });
     }
 
     async function generate() {
+        const current = new AbortController();
+        controller.current = current;
         setGenerating(true);
         setGenerateError('');
         try {
-            const result = await generateQuestions({
-                topic: content.topic.trim(),
-                description: content.description.trim(),
-                count: wanted,
-                audiences: selectedAudiences(draft).map((audience) => audience.name),
-            });
-            setContent({
-                questions: [...questions.filter((question) => !question.ai), ...result.questions],
-                aiTriesLeft: result.tries_left,
-            });
+            const result = await generateQuestions(
+                {
+                    topic: content.topic.trim(),
+                    description: content.description.trim(),
+                    audiences: selectedAudiences(draft).map((audience) => audience.name),
+                    count: wanted,
+                    // So the AI doesn't repeat what's already on the list.
+                    avoid: questions.map((question) => question.text.trim()).filter(Boolean),
+                    left,
+                },
+                { signal: current.signal },
+            );
+            setContent({ questions: [...questions, ...result.questions], aiQuestionsLeft: result.questions_left });
         } catch (error) {
-            if (error.response?.status === 429) {
-                setContent({ aiTriesLeft: 0 });
-                setGenerateError('You’ve used all 3 AI tries for this setup. Add your own questions instead.');
-            } else {
-                setGenerateError('Couldn’t write questions right now. Try again.');
-            }
+            if (current.signal.aborted) return;
+            setGenerateError(generateProblem(error));
+            if (error.response?.status === 429) setContent({ aiQuestionsLeft: 0 });
         } finally {
+            if (controller.current === current) controller.current = null;
             setGenerating(false);
         }
     }
 
     function addOwn(event) {
         event.preventDefault();
-        if (!text.trim() || full) return;
-        setQuestions([...questions, { id: `own-${Date.now()}`, text: text.trim(), ai: false }]);
+        if (!text.trim()) return;
+        setQuestions([...questions, { id: `own-${Date.now()}`, text: text.trim(), ai: false, hint: '' }]);
         setText('');
     }
 
@@ -81,7 +89,7 @@ export default function QuestionsEditor({ draft, setContent }) {
         setQuestions(list);
     }
 
-    const canGenerate = content.topic.trim() && content.aiTriesLeft > 0 && room > 0;
+    const canGenerate = content.topic.trim() && left > 0;
 
     return (
         <div className="space-y-4">
@@ -103,7 +111,7 @@ export default function QuestionsEditor({ draft, setContent }) {
                         onChange={(event) => setContent({ description: event.target.value })}
                         placeholder="Paste your abstract or key points so the questions fit"
                         rows={3}
-                        maxLength={1500}
+                        maxLength={3000}
                         className={cn(fieldClass, 'mt-2 resize-none py-3')}
                     />
                 </label>
@@ -114,17 +122,19 @@ export default function QuestionsEditor({ draft, setContent }) {
                         <button
                             type="button"
                             aria-label="Fewer questions"
-                            disabled={wanted <= 1}
+                            disabled={wanted <= 1 || left === 0}
                             onClick={() => setCount(wanted - 1)}
                             className={cn(iconButton, 'rounded-full border border-line')}
                         >
                             <Minus aria-hidden="true" className="size-3.5" />
                         </button>
-                        <span className="w-8 text-center text-base text-ink tabular-nums">{wanted}</span>
+                        <span className="w-8 text-center text-base text-ink tabular-nums">
+                            {left === 0 ? 0 : wanted}
+                        </span>
                         <button
                             type="button"
                             aria-label="More questions"
-                            disabled={wanted >= room}
+                            disabled={wanted >= left}
                             onClick={() => setCount(wanted + 1)}
                             className={cn(iconButton, 'rounded-full border border-line')}
                         >
@@ -139,14 +149,15 @@ export default function QuestionsEditor({ draft, setContent }) {
                         onClick={generate}
                     >
                         <Sparkles aria-hidden="true" className="size-4" />
-                        {aiCount > 0 ? 'Regenerate with AI' : 'Generate with AI'}
+                        Generate with AI
                     </Button>
                 </div>
                 <p className="mt-1 text-right text-[11px] text-muted">
-                    Up to {MAX_QUESTIONS} questions · {content.aiTriesLeft} of 3 AI tries left
-                    {aiCount > 0 && ' · regenerating replaces the AI questions, not yours'}
+                    {left === 0
+                        ? `You’ve used all ${AI_QUESTIONS} AI questions for this setup. Add your own below.`
+                        : `${left} of ${AI_QUESTIONS} AI questions left · new ones are added to your list`}
                 </p>
-                {!content.topic.trim() && (
+                {!content.topic.trim() && left > 0 && (
                     <p className="mt-1 text-right text-[11px] text-muted">Add a topic to generate questions.</p>
                 )}
                 {generateError && <FieldError className="mt-2">{generateError}</FieldError>}
@@ -156,17 +167,12 @@ export default function QuestionsEditor({ draft, setContent }) {
                 <input
                     value={text}
                     onChange={(event) => setText(event.target.value)}
-                    disabled={full}
-                    placeholder={
-                        full
-                            ? `You have ${MAX_QUESTIONS} questions, the most allowed`
-                            : 'Type your own question and press Enter'
-                    }
+                    placeholder="Type your own question and press Enter"
                     aria-label="Your own question"
                     maxLength={300}
-                    className={cn(fieldClass, 'h-11 disabled:opacity-60')}
+                    className={cn(fieldClass, 'h-11')}
                 />
-                <Button type="submit" size="sm" className="h-11" disabled={!text.trim() || full}>
+                <Button type="submit" size="sm" className="h-11" disabled={!text.trim()}>
                     Add question
                 </Button>
             </form>
@@ -175,7 +181,7 @@ export default function QuestionsEditor({ draft, setContent }) {
                 title="Questions list"
                 action={
                     <Pill tone={questions.length ? 'success' : 'neutral'}>
-                        {questions.length} of {MAX_QUESTIONS}
+                        {questions.length} {questions.length === 1 ? 'question' : 'questions'}
                     </Pill>
                 }
             >
@@ -240,14 +246,15 @@ export default function QuestionsEditor({ draft, setContent }) {
                                         className="h-9 flex-1 rounded-lg border border-brand bg-white px-3 text-sm text-ink outline-none"
                                     />
                                 ) : (
-                                    <p
-                                        className={cn(
-                                            'flex-1 text-sm',
-                                            question.text.trim() ? 'text-ink' : 'text-danger',
+                                    <div className="flex-1">
+                                        <p className={cn('text-sm', question.text.trim() ? 'text-ink' : 'text-danger')}>
+                                            {question.text.trim() || 'Empty question: write it or delete it'}
+                                        </p>
+                                        {question.hint && (
+                                            // Shown under the question during the practice too.
+                                            <p className="mt-0.5 text-xs text-muted">Hint: {question.hint}</p>
                                         )}
-                                    >
-                                        {question.text.trim() || 'Empty question: write it or delete it'}
-                                    </p>
+                                    </div>
                                 )}
                                 <button
                                     type="button"
@@ -272,4 +279,15 @@ export default function QuestionsEditor({ draft, setContent }) {
             </Panel>
         </div>
     );
-}   
+}
+
+/** What to tell the person when the AI couldn't write questions. */
+function generateProblem(error) {
+    const status = error.response?.status;
+    if (status === 429) return `You’ve used all ${AI_QUESTIONS} AI questions for this setup. Add your own instead.`;
+    if (status === 422) return error.response.data?.message ?? 'Check the topic and description, then try again.';
+    if (!error.response) {
+        return 'We can’t reach the AI right now. You can add your own questions, or try again in a moment.';
+    }
+    return 'The AI couldn’t write questions right now. You can add your own, or try again in a moment.';
+}

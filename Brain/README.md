@@ -62,7 +62,22 @@ or Taglish: grey italic text is still changing, settled lines show where in the 
 - Pause closes the stream; Resume opens a new one. A browser that drops and reconnects to the same run keeps
   adding to the same recording.
 
-  
+## Sections from slides and scripts (Phase 3)
+
+Open http://localhost:8001/v1/dev/documents and upload slides (.pptx or .pdf) or a script (.docx, .txt, .md
+or .pdf). The Brain reads the file, asks Gemini to group it into sections, and shows the result.
+
+- The AI only answers with slide or paragraph numbers, a title and key points. The script is cut out of the
+  person's own text, so the AI can't change a word of it.
+- Every answer is checked and repaired. If Gemini is off, slow (30 s) or failing, the Brain splits the file by
+  rules instead (divider slides or headings, else even parts) and says so in `warnings`. An upload never fails
+  because of the AI; the person adjusts the sections by hand.
+- Slide pictures: PDFs are drawn directly. PowerPoint files need LibreOffice
+  (`brew install --cask libreoffice` on a Mac; the Docker image has it). Without it, PowerPoint slides come
+  back without pictures and a warning suggests uploading a PDF.
+- The dev routes save pictures in `dev-files/` (ignored by git) and serve them; the Laravel routes return
+  them as base64 for Laravel to store. Routes and fields: `docs/api-brain.md`.
+
 ## Tests
 
 ```bash

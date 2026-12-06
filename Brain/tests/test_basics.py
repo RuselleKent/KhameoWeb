@@ -38,3 +38,7 @@ def test_production_needs_every_secret():
     assert "GEMINI_API_KEY" in problems
     assert any("must differ" in problem for problem in problems)
     assert Settings(_env_file=None, environment="local").problems() == []
+
+def test_browser_pages_may_call_health(client):
+    response = client.get("/health", headers={"Origin": "http://localhost:5173"})
+    assert response.headers["access-control-allow-origin"] == "http://localhost:5173"

@@ -86,3 +86,27 @@ The Brain keeps `recordings/<run_id>/audio.wav` and `transcript.json`:
 ```
 
 Phase 4 transcribes `audio.wav` again for scoring (verbatim, word timings), stores the files, and tells Laravel.
+
+## Sections from an uploaded file (setup)
+
+The browser uploads to Laravel (`POST /api/practice/slides` or `/api/practice/scripts`, contract in
+`Frontend/src/features/practice/setup/setup.api.js`). Laravel checks the user, stores the file, and passes it on to
+the Brain as `multipart/form-data` with one field, `file`. The Brain keeps nothing.
+
+An upload never fails because of the AI: when Gemini is off, slow (30 s) or failing, the Brain splits the file by
+rules, answers `"ai": false` and adds a warning. Laravel passes `ai` and `warnings` on to the browser. A file the
+Brain can't use answers **422** `{ "message", "errors": { "file": ["…"] } }` with a message for the person.
+
+### POST /v1/documents/slides  (X-Brain-Key · .pptx or .pdf, up to 50 slides)
+`{ "slides": [{ "number", "title", "text", "notes", "image_base64" }], "sections": [{ "title", "first_slide", "last_slide" }], "ai", "warnings": [{ "code", "message" }] }`
+Laravel stores each picture (a 1600 px JPEG, or `null`) and answers the browser with `slides: [{ id, number, title, image_url }]`
+and `sections: [{ id, title, slideIds, script: "", points: [] }]`. Warning codes: `ai_unavailable`, `no_text`, `no_pictures`, `some_pictures_missing`.
+
+### POST /v1/documents/script  (X-Brain-Key · .docx, .txt, .md or .pdf, up to 20,000 words)
+`{ "words", "sections": [{ "title", "script", "points": ["…"] }], "ai", "warnings" }`
+`script` is the person's exact text for that section; `points` are 1–4 cues shown during the practice (never empty).
+A script typed in the browser arrives in `POST /api/practice/sessions` with `content.file_id: null`.
+
+### Local testing
+`POST /v1/dev/documents/slides|script` work the same without a key, only when `ENVIRONMENT=local`, and return
+`image_url` (served from `dev-files/`) instead of `image_base64`. `GET /v1/dev/documents` is a test page.

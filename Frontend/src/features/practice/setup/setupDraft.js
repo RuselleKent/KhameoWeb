@@ -21,8 +21,9 @@ export const DURATION_PRESETS = [
 ];
 export const MAX_DURATION = 90;
 
-export const MAX_QUESTIONS = 10;
-export const AI_TRIES = 3;
+// Each setup can have the AI write up to 10 questions in all (asked for a few at a time). Your own questions
+// have no limit.
+export const AI_QUESTIONS = 10;
 
 export const REMIND_OPTIONS = ['10 minutes before', '30 minutes before', '1 hour before', '1 day before'];
 
@@ -56,11 +57,14 @@ export function emptyContent() {
         sections: [],
         // What you removed in the section editor, so you can bring it back from the Removed tab.
         removed: emptyRemoved(),
-        // Practice question.
+        // What the upload said about how it was split ([{ code, message }]), e.g. that the AI was down and the
+        // sections were split by rules. Shown above the section editor until dismissed.
+        notices: [],
+
         topic: '',
         description: '',
-        questions: [], // [{ id, text, ai }]
-        aiTriesLeft: AI_TRIES,
+        questions: [], // [{ id, text, ai, hint }] (hint: from the AI; '' for your own)
+        aiQuestionsLeft: AI_QUESTIONS,
     };
 }
 
@@ -164,6 +168,9 @@ export function stepProblem(index, draft) {
         if (uploadKind(draft) === 'script' && content.sections.some((section) => !section.script?.trim())) {
             return 'Every section needs its script. Type it in, or remove the empty section.';
         }
+        if (uploadKind(draft) === 'script' && content.sections.some((section) => !section.points.some((point) => point.text.trim()))) {
+            return 'Every section needs at least one key point. They’re what you’ll see while you present.';
+        }
     }
     return null;
 }
@@ -210,7 +217,8 @@ export function toPayload(draft, schedule) {
         delivery: draft.delivery,
         content: guided
             ? {
-                  file_id: content.file.id,
+                  // null for a script typed on the upload screen (there's no file).
+                  file_id: content.file.typed ? null : content.file.id,
                   // Sections in the order you'll present them; removed slides and sections are left out.
                   // Visual outlines send slide_ids; Memorized script sends the exact script and key points.
                   sections: content.sections.map((section) => ({
@@ -223,7 +231,11 @@ export function toPayload(draft, schedule) {
             : {
                   topic: content.topic.trim(),
                   description: content.description.trim(),
-                  questions: content.questions.map((question) => ({ text: question.text.trim(), ai: question.ai })),
+                  questions: content.questions.map((question) => ({
+                      text: question.text.trim(),
+                      ai: question.ai,
+                      hint: question.hint ?? '',
+                  })),
               },
         schedule,
     };

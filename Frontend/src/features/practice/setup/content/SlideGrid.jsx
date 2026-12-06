@@ -69,17 +69,39 @@ export default function SlideGrid({
                             isSelected
                                 ? 'border-accent bg-accent-soft ring-2 ring-accent/60'
                                 : 'border-divider bg-brand-soft hover:border-brand/40',
+                            slide.image_url && !isSelected && 'bg-white',
                             draggingSlides && drag.ids.includes(slideId) && 'opacity-40',
                         )}
                     >
-                        <span className="flex items-start gap-1 pr-6">
-                            <GripVertical aria-hidden="true" className="mt-px size-3.5 shrink-0 text-brand-dark/60" />
-                            {/* FRONTEND ONLY: a title tile until the backend sends slide images (image_url). */}
-                            <span className="line-clamp-2 text-[11px] font-semibold text-brand-dark">
+                        {slide.image_url && (
+                            // The real slide, as it will show during the practice. Controls sit on top of it.
+                            <img
+                                src={slide.image_url}
+                                alt=""
+                                draggable={false}
+                                loading="lazy"
+                                className="pointer-events-none absolute inset-0 size-full rounded-lg object-contain"
+                            />
+                        )}
+                        <span className="relative flex items-start gap-1 pr-6">
+                            <GripVertical
+                                aria-hidden="true"
+                                className={cn(
+                                    'mt-px size-3.5 shrink-0',
+                                    slide.image_url ? 'rounded-sm bg-white/80 text-ink' : 'text-brand-dark/60',
+                                )}
+                            />
+                            {/* Without a picture (none sent yet, or it couldn't be drawn), the title stands in. */}
+                            <span
+                                className={cn(
+                                    'line-clamp-2 text-[11px] font-semibold text-brand-dark',
+                                    slide.image_url && 'sr-only',
+                                )}
+                            >
                                 {slide.title}
                             </span>
                         </span>
-                        <span className="flex items-center justify-between">
+                        <span className="relative flex items-center justify-between">
                             <span className="grid size-5 place-items-center rounded-full bg-brand-dark text-[10px] font-semibold text-white">
                                 {slide.number}
                             </span>
