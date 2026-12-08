@@ -43,6 +43,7 @@ import HostProfilePage from '../features/onboarding/pages/host/ProfilePage';
 import HostReadyPage from '../features/onboarding/pages/host/ReadyPage';
 import HomePage from '../features/home/pages/HomePage';
 import LibraryPage from '../features/library/pages/LibraryPage';
+import AnalyticsPage from '../features/analytics/pages/AnalyticsPage';
 import PracticeHome from '../features/practice/pages/PracticeHome';
 import PracticeSetupLayout from '../features/practice/setup/SetupLayout';
 import PracticeBasicsStep from '../features/practice/setup/steps/BasicsStep';
@@ -462,7 +463,8 @@ export const router = createBrowserRouter([
                   { path: 'rehearsal/:sessionId/start', element: <MicCheckPage /> },
                   // FRONTEND ONLY: not built yet. The rehearsal room (recording).
                   { path: 'rehearsal/:sessionId/live', element: <ComingSoonPage title="Rehearsal room" /> },
-                  { path: 'analytics', element: <ComingSoonPage title="Analytics" /> },
+                  // Personal analytics (?range=7d|30d|all&source=…). Group results stay in each group's Analytics tab.
+                  { path: 'analytics', element: <AnalyticsPage /> },
                   // Account settings: SettingsLayout shows the title, menu and account summary; each section is its own page.
                   {
                     path: 'settings',
