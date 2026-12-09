@@ -43,9 +43,14 @@ import HostProfilePage from '../features/onboarding/pages/host/ProfilePage';
 import HostReadyPage from '../features/onboarding/pages/host/ReadyPage';
 import HomePage from '../features/home/pages/HomePage';
 import LibraryPage from '../features/library/pages/LibraryPage';
+import MyProfilePage from '../features/profile/pages/ProfilePage';
 import PracticeHome from '../features/practice/pages/PracticeHome';
 import PracticeMicCheck from '../features/practice/pages/PracticeMicCheck';
+import PracticeEvaluating from '../features/practice/pages/PracticeEvaluating';
+import PracticePartReport from '../features/practice/pages/PracticePartReport';
 import PracticeRecord from '../features/practice/pages/PracticeRecord';
+import PracticeReport from '../features/practice/pages/PracticeReport';
+import PracticeSaved from '../features/practice/pages/PracticeSaved';
 import PracticeSetupLayout from '../features/practice/setup/SetupLayout';
 import PracticeBasicsStep from '../features/practice/setup/steps/BasicsStep';
 import PracticeContentStep from '../features/practice/setup/steps/ContentStep';
@@ -69,7 +74,8 @@ import ComingSoonPage from '../components/layout/ComingSoonPage';
 import GroupsPage from '../features/groups/pages/GroupsPage';
 import GroupLayout from '../features/groups/components/GroupLayout';
 import CreateGroupBasics from '../features/groups/pages/create/CreateGroupBasics';
-import CreateGroupDetails from '../features/groups/pages/create/CreateGroupDetails';
+import CreateGroupRules from '../features/groups/pages/create/CreateGroupRules';
+import GroupLaunch from '../features/groups/pages/create/GroupLaunch';
 import GroupHome from '../features/groups/pages/dashboard/GroupHome';
 import MembersAndHosts from '../features/groups/pages/dashboard/MembersAndHosts';
 import GroupUnits from '../features/groups/pages/dashboard/GroupUnits';
@@ -265,11 +271,16 @@ export const router = createBrowserRouter([
                 children: [
                   { path: 'home', element: <HomePage /> },
                   { path: 'groups', element: <GroupsPage /> },
-                  // "Create group": basics, then school or community (which creates it).
+                  // "Create group": basics, then rules (which creates it), then launch for a public group.
                   { path: 'groups/new', element: <CreateGroupBasics /> },
-                  { path: 'groups/new/details', element: <CreateGroupDetails /> },
+                  { path: 'groups/new/rules', element: <CreateGroupRules /> },
+                  // A public group's launch requirements: 20 members before it's listed in Explore.
+                  // Outside GroupLayout so it reads as the last step of "Create group".
+                  { path: 'groups/:groupId/launch', element: <GroupLaunch /> },
                   // The Groups page with the "Join a group" pop-up open (invite links can add ?code=).
                   { path: 'groups/join', element: <GroupsPage joining /> },
+                  // The Groups page on its Explore tab: public groups you can ask to join.
+                  { path: 'groups/explore', element: <GroupsPage exploring /> },
                   // "New activity" wizard. Outside GroupLayout so it has no banner or tabs.
                   { path: 'groups/:groupId/activities/new', element: <CreateActivity /> },
                   // The same wizard, editing a scheduled activity.
@@ -442,16 +453,21 @@ export const router = createBrowserRouter([
                     ],
                   },
                   // The microphone test after "Start now" (also /practice/demo-visual/mic-check, -memorized, -question).
+                  // "Practice again" on a report opens it with "Focus your next rehearsal" from that report.
                   { path: 'practice/:sessionId/mic-check', element: <PracticeMicCheck /> },
                   // The recording room after "Start recording" (Visual outlines, Memorized script or Practice question).
                   { path: 'practice/:sessionId/record', element: <PracticeRecord /> },
-                  // FRONTEND ONLY: not built yet. New and edited templates, the full history, comparing two attempts,
-                  // and one session's report.
+                  // After "Finish": Recording saved (preview, send or discard), Evaluating (or failed), then the
+                  // report: overall, and one page per section or question (:part is 1, 2, 3…).
+                  { path: 'practice/:sessionId/saved', element: <PracticeSaved /> },
+                  { path: 'practice/:sessionId/evaluating', element: <PracticeEvaluating /> },
+                  { path: 'practice/:sessionId/report', element: <PracticeReport /> },
+                  { path: 'practice/:sessionId/report/:part', element: <PracticePartReport /> },
+                  // FRONTEND ONLY: not built yet. New and edited templates, the full history, and comparing two attempts.
                   { path: 'practice/templates/new', element: <ComingSoonPage title="New template" /> },
                   { path: 'practice/templates/:templateId/edit', element: <ComingSoonPage title="Edit template" /> },
                   { path: 'practice/history', element: <ComingSoonPage title="Practice history" /> },
                   { path: 'practice/compare', element: <ComingSoonPage title="Compare attempts" /> },
-                  { path: 'practice/:sessionId/report', element: <ComingSoonPage title="Session report" /> },
                   { path: 'library', element: <LibraryPage /> },
                   // FRONTEND ONLY: not built yet. Archived sessions, and one session's report
                   // (?tab=transcript, listen or compare picks the part to open).
@@ -481,6 +497,9 @@ export const router = createBrowserRouter([
                   // FRONTEND ONLY: not built yet. The rehearsal room (recording).
                   { path: 'rehearsal/:sessionId/live', element: <ComingSoonPage title="Rehearsal room" /> },
                   { path: 'analytics', element: <ComingSoonPage title="Analytics" /> },
+                  // Your profile, from the profile card at the top right: photo, names, bio and leaderboard medals.
+                  // Editing it stays in Settings.
+                  { path: 'profile', element: <MyProfilePage /> },
                   // Account settings: SettingsLayout shows the title, menu and account summary; each section is its own page.
                   {
                     path: 'settings',

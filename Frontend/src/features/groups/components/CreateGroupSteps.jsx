@@ -1,15 +1,20 @@
-// The step bar at the top of "Create group". Rules, default settings and Coaches are set up in the new
-// group's History & settings and Members & hosts once it exists.
+// The step bar at the top of "Create group": Basics and Rules, then Launch for a public group
+// (it needs 20 members before it's listed in Explore).
 
 import { cn } from '../../../lib/utils';
 
-const CREATE_GROUP_STEPS = ['Basics', 'School or community'];
+const STEPS = {
+    private: ['Basics', 'Rules'],
+    public: ['Basics', 'Rules', 'Launch'],
+};
 
-/** `current` is the 0-based step being shown. */
-export default function CreateGroupSteps({ current }) {
+/** `current` is the 0-based step being shown; `privacy` picks the steps. */
+export default function CreateGroupSteps({ current, privacy = 'public' }) {
+    const steps = STEPS[privacy] ?? STEPS.public;
+
     return (
-        <ol className="grid grid-cols-2 gap-3">
-            {CREATE_GROUP_STEPS.map((label, index) => (
+        <ol className={cn('grid gap-3', steps.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+            {steps.map((label, index) => (
                 <li key={label} aria-current={index === current ? 'step' : undefined}>
                     <span
                         className={cn(

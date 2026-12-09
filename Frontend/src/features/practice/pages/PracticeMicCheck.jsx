@@ -3,10 +3,11 @@
 // Solo Practice · Test your microphone (/practice/:sessionId/mic-check), opened by "Start now" on the setup review.
 // It also checks that the recording service (the Brain) answers, since the recording room streams to it.
 // "Start recording" opens the recording room with the picked microphone.
+// Opened from a report ("Practice again"), it also shows that report's "Focus your next rehearsal" points.
 
 import { useCallback, useEffect, useState } from 'react';
 import { Check, Radio, RefreshCw } from 'lucide-react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import Button from '../../../components/ui/Button';
 import Panel from '../../groups/components/Panel';
 import Pill from '../../groups/components/Pill';
@@ -29,6 +30,8 @@ const TIPS = [
 export default function PracticeMicCheck() {
     const { sessionId } = useParams();
     const navigate = useNavigate();
+    // [{ title, text }] from the report that sent you here (kept in the page's history, so a reload keeps it).
+    const focus = useLocation().state?.focus ?? [];
     const load = useCallback(() => getPracticeSession(sessionId), [sessionId]);
     const { data: session, loading, error, reload } = useLoad(load);
     const [heard, setHeard] = useState(false);
@@ -84,6 +87,7 @@ export default function PracticeMicCheck() {
                             <VoiceCheck onHeard={setHeard} onDevice={setDeviceId} />
                             <aside className="space-y-4">
                                 <SessionSummary session={session} />
+                                {focus.length > 0 && <FocusCard focus={focus} />}
                                 <BrainStatus brain={brain} onRetry={recheck} />
                                 <Panel title="Before you start">
                                     <ul className="mt-3 space-y-2.5">
@@ -138,6 +142,25 @@ function SessionSummary({ session }) {
                     </div>
                 ))}
             </dl>
+        </Panel>
+    );
+}
+
+/** What the last report said to work on, carried over by "Practice again". */
+function FocusCard({ focus }) {
+    return (
+        <Panel title="Focus your next rehearsal">
+            <ol className="mt-3 space-y-3">
+                {focus.map((item, index) => (
+                    <li key={item.title}>
+                        <p className="text-[13px] font-semibold text-[#B84A0F]">
+                            {focus.length > 1 ? `${index + 1} · ` : ''}
+                            {item.title}
+                        </p>
+                        <p className="mt-1 text-xs text-ink">{item.text}</p>
+                    </li>
+                ))}
+            </ol>
         </Panel>
     );
 }

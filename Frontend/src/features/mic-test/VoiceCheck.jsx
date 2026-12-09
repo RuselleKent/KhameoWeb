@@ -170,7 +170,13 @@ export default function VoiceCheck({ onHeard, onDevice, initialDeviceId = '' }) 
                 </Button>
                 <div className="text-xs">
                     <p className="font-semibold text-ink">{clipLabel(test)}</p>
-                    <p className="text-[11px] text-muted">Listen back to check that your voice sounds clear.</p>
+                    {test.playError ? (
+                        <p role="alert" className="text-[11px] text-danger">
+                            {test.playError}
+                        </p>
+                    ) : (
+                        <p className="text-[11px] text-muted">Listen back to check that your voice sounds clear.</p>
+                    )}
                 </div>
             </div>
 

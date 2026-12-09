@@ -3,6 +3,7 @@
 // BACKEND: set USE_MOCK to false once the Laravel endpoints exist. The pages don't change.
 
 import api from '../../lib/api';
+import { findMockCriteriaTemplate } from './setup/setup.api';
 
 // ---- Mock switch ---------------------------------------------------------------
 export const USE_MOCK = true;
@@ -15,8 +16,11 @@ const MOCK_DELAY_MS = 300;
 //             status: 'processing' | 'failed' | 'evaluated',
 //             processing: { step, total, label, percent, minutes_left } | null   (while processing)
 //             score, feedback, compare_with: sessionId | null }                   (once evaluated)
-// Template: { id, title, created_at, duration_minutes, role, audience, criteria: 'Default' | 'Custom',
+// Template: { id, title, created_at, duration_minutes, role, audience,
+//             criteria: { template_id: criteriaTemplateId | null, name },   (null and "Default" for the default weights)
 //             delivery: 'visual' | 'memorized' | 'question' }
+// Criteria templates (the other tab of the Template Library) live in setup/setup.api.js, shared with the
+// setup's Criteria step so both always show the same list.
 
 // ---- Solo Practice home --------------------------------------------------------
 
@@ -62,9 +66,20 @@ export async function deleteSession(sessionId) {
 
 // ---- Template Library ----------------------------------------------------------
 
-/** GET /api/practice/templates → [Template]   (newest first) */
+/**
+ * GET /api/practice/templates → [Template]   (newest first)
+ * criteria.name is the criteria template's current name; Default once that template is deleted.
+ */
 export async function getTemplates() {
-    if (USE_MOCK) return mock(store.templates);
+    if (USE_MOCK) {
+        return mock(
+            store.templates.map((template) => {
+                const criteria = findMockCriteriaTemplate(template.criteria.template_id);
+                const linked = criteria ? { template_id: criteria.id, name: criteria.name } : DEFAULT_CRITERIA;
+                return { ...template, criteria: linked };
+            }),
+        );
+    }
     const { data } = await api.get('/api/practice/templates');
     return data;
 }
@@ -81,6 +96,8 @@ export async function deleteTemplate(templateId) {
 
 // ---- Mock helpers --------------------------------------------------------------
 // FRONTEND ONLY: the backend keeps this state itself.
+
+const DEFAULT_CRITERIA = { template_id: null, name: 'Default' };
 
 function mock(value) {
     return new Promise((resolve) => setTimeout(() => resolve(structuredClone(value)), MOCK_DELAY_MS));
@@ -176,7 +193,7 @@ const store = {
             duration_minutes: 15,
             role: 'Student',
             audience: 'Defense panel',
-            criteria: 'Default',
+            criteria: DEFAULT_CRITERIA,
             delivery: 'visual',
         },
         {
@@ -186,7 +203,7 @@ const store = {
             duration_minutes: 30,
             role: 'Student',
             audience: 'Scholarship committee',
-            criteria: 'Custom',
+            criteria: { template_id: 'criteria-1', name: 'Thesis defense focus' },
             delivery: 'question',
         },
         {
@@ -196,7 +213,7 @@ const store = {
             duration_minutes: 15,
             role: 'Student',
             audience: 'Professors',
-            criteria: 'Default',
+            criteria: DEFAULT_CRITERIA,
             delivery: 'memorized',
         },
         {
@@ -206,7 +223,7 @@ const store = {
             duration_minutes: 60,
             role: 'Student',
             audience: 'Classmates',
-            criteria: 'Default',
+            criteria: DEFAULT_CRITERIA,
             delivery: 'visual',
         },
     ],

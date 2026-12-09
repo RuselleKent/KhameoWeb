@@ -8,6 +8,7 @@
 // - Up to 3 pauses of up to 3 minutes each (it continues by itself), always with a 3-2-1 countdown back in.
 // - Finish asks first; after the last slide, section or question it offers to finish.
 // - Leaving the page while recording asks first; what's recorded so far is kept.
+// - Once it's saved, "Recording saved" opens (/practice/:sessionId/saved) to preview it and send it for evaluation.
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Check, PanelRightClose, PanelRightOpen, ShieldCheck } from 'lucide-react';
@@ -48,6 +49,7 @@ import {
 } from '../record/roomSteps';
 import TranscriptPanel from '../record/TranscriptPanel';
 import VisualPanel from '../record/VisualPanel';
+import { rememberMockRecording } from '../report/report.api';
 import { clearDraft } from '../setup/setupDraft';
 
 const DEVICE_KEY = 'khameo.micDeviceId';
@@ -138,6 +140,14 @@ function Room({ session }) {
         }, 250);
         return () => clearInterval(timer);
     }, [phase, pausedAt]);
+
+    // ---- Saved: on to "Recording saved" ----
+    useEffect(() => {
+        if (live.status !== 'saved') return;
+        // FRONTEND ONLY: the mock learns the real length and first 30 seconds; Laravel knows these itself.
+        rememberMockRecording(session.id, { lengthMs: live.elapsedMs, preview: live.preview });
+        navigate(`/practice/${session.id}/saved`, { replace: true });
+    }, [live.status, live.elapsedMs, live.preview, session.id, navigate]);
 
     // ---- Leaving: the browser asks on reload/close; links inside the app ask with our own dialog ----
     useEffect(() => {
@@ -253,31 +263,6 @@ function Room({ session }) {
                     }
                 >
                     {live.error}
-                </Alert>
-            )}
-
-            {live.status === 'saved' && (
-                // FRONTEND ONLY: the "Recording saved" screens (preview, send for evaluation) come next.
-                <Alert
-                    variant="success"
-                    title="Recording saved"
-                    className="mt-4"
-                    actions={
-                        <Button variant="secondary" size="sm" onClick={() => navigate('/practice')}>
-                            Back to Solo Practice
-                        </Button>
-                    }
-                >
-                    {live.preview && (
-                        <audio
-                            controls
-                            controlsList="nodownload"
-                            src={live.preview.url}
-                            className="mt-2 w-full max-w-md"
-                        >
-                            Your browser can’t play the preview.
-                        </audio>
-                    )}
                 </Alert>
             )}
 

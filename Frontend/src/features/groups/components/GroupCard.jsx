@@ -1,8 +1,10 @@
-// One card on the Groups page. Its data comes from getMyGroups() in groups.api.js.
+// One compact card on the Groups page ("My groups"). Its data comes from getMyGroups() in groups.api.js.
+// Sized so four fit in a row on desktop.
 
 import { GraduationCap, Mic, Users } from 'lucide-react';
 import Button from '../../../components/ui/Button';
 import { cn } from '../../../lib/utils';
+import GroupChip from './GroupChip';
 
 // Icon tiles until groups can upload their own logo.
 const GROUP_ICONS = {
@@ -25,51 +27,45 @@ export default function GroupCard({ group, hosting }) {
             <div
                 aria-hidden="true"
                 className={cn(
-                    'h-28 bg-linear-to-br',
+                    'h-16 bg-linear-to-br',
                     hosting ? 'from-brand to-brand-dark' : 'from-accent/70 to-accent',
                 )}
             />
 
-            <div className="flex flex-1 flex-col px-5 pb-5">
-                <span
-                    className={cn(
-                        '-mt-9 grid size-[72px] place-items-center rounded-2xl border-4 border-white',
-                        tile,
-                    )}
-                >
-                    <Icon aria-hidden="true" className="size-8" />
-                </span>
+            <div className="flex flex-1 flex-col px-4 pb-4">
+                {group.logoUrl ? (
+                    <img
+                        src={group.logoUrl}
+                        alt=""
+                        className="relative z-10 -mt-7 size-14 rounded-xl border-[3px] border-white object-cover"
+                    />
+                ) : (
+                    <span
+                        className={cn(
+                            'relative z-10 -mt-7 grid size-14 place-items-center rounded-xl border-[3px] border-white',
+                            tile,
+                        )}
+                    >
+                        <Icon aria-hidden="true" className="size-6" />
+                    </span>
+                )}
 
-                <h2 className="mt-3 text-lg leading-tight text-ink">{group.name}</h2>
+                <h2 className="mt-2.5 line-clamp-2 text-base leading-snug text-ink">{group.name}</h2>
 
-                <div className="mt-2 flex flex-wrap gap-2">
-                    <Chip>{group.visibility}</Chip>
-                    <Chip highlight>{group.role}</Chip>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                    <GroupChip>{group.visibility}</GroupChip>
+                    <GroupChip highlight>{group.role}</GroupChip>
                 </div>
 
                 {/* flex-1 pushes the button down so buttons in one row line up. */}
-                <p className="mt-3 flex-1 text-sm text-muted">
+                <p className="mt-2 flex-1 text-xs text-muted">
                     {group.memberCount} {group.memberCount === 1 ? 'member' : 'members'}
                 </p>
 
-                <Button to={`/groups/${group.id}`} variant="accent" size="block" className="mt-5">
+                <Button to={`/groups/${group.id}`} variant="accent" size="sm" className="mt-4 w-full">
                     Open dashboard
                 </Button>
             </div>
         </article>
-    );
-}
-
-/** Small rounded label. `highlight` is used for the user's role. */
-function Chip({ highlight = false, children }) {
-    return (
-        <span
-            className={cn(
-                'rounded-full px-2.5 py-1 text-xs font-semibold',
-                highlight ? 'bg-brand-soft text-brand' : 'bg-canvas text-muted',
-            )}
-        >
-            {children}
-        </span>
     );
 }

@@ -1,5 +1,6 @@
 // FRONTEND ONLY: no backend yet. Solo Practice "Set up your session" (/practice/new/setup/…), opened by
-// New session, a template's Start (?template=) or Resume on "Continue your setup" (?draft=).
+// New session, a template's Start (?template=), a criteria template's Use (?criteria=) or Resume on
+// "Continue your setup" (?draft=).
 // Each step is its own route inside this layout, which keeps the draft (setupDraft.js), the title,
 // the step bar and the footer.
 
@@ -10,8 +11,8 @@ import Button from '../../../components/ui/Button';
 import { cn } from '../../../lib/utils';
 import Panel from '../../groups/components/Panel';
 import SetupFooter from '../../rehearsal/setup/SetupFooter';
-import { getSetupDraft, getTemplateSetup } from './setup.api';
-import { emptyDraft, loadDraft, saveDraft, SETUP_STEPS, stepProblem, stepUrl } from './setupDraft';
+import { getCriteriaTemplate, getSetupDraft, getTemplateSetup } from './setup.api';
+import { criteriaFromTemplate, emptyDraft, loadDraft, saveDraft, SETUP_STEPS, stepProblem, stepUrl } from './setupDraft';
 
 export default function SetupLayout() {
     const { pathname } = useLocation();
@@ -19,18 +20,23 @@ export default function SetupLayout() {
     const [searchParams] = useSearchParams();
     const templateId = searchParams.get('template');
     const draftId = searchParams.get('draft');
-    const startFrom = templateId || draftId;
+    const criteriaId = searchParams.get('criteria');
+    const startFrom = templateId || draftId || criteriaId;
 
-    // Without ?template= or ?draft=, carry on with the draft saved in this tab (or start fresh).
+    // Without ?template=, ?criteria= or ?draft=, carry on with the draft saved in this tab (or start fresh).
     const [draft, setDraft] = useState(() => (startFrom ? null : (loadDraft() ?? emptyDraft())));
     const [startFailed, setStartFailed] = useState(false);
 
-    // ?template= or ?draft=: load it, start a fresh draft from it, then drop it from the address
+    // ?template=, ?criteria= or ?draft=: load it, start a fresh draft from it, then drop it from the address
     // so a refresh keeps your changes instead of loading it again.
     useEffect(() => {
         if (!startFrom) return undefined;
         let active = true;
-        const request = templateId ? getTemplateSetup(templateId) : getSetupDraft(draftId);
+        const request = templateId
+            ? getTemplateSetup(templateId)
+            : criteriaId
+              ? getCriteriaTemplate(criteriaId).then(criteriaFromTemplate)
+              : getSetupDraft(draftId);
         request
             .then((fields) => {
                 if (!active) return;
@@ -75,7 +81,7 @@ export default function SetupLayout() {
             <Panel className="mx-auto mt-10 max-w-[520px]">
                 <Alert
                     variant="error"
-                    title={templateId ? 'This template isn’t available' : 'This setup isn’t available'}
+                    title={templateId || criteriaId ? 'This template isn’t available' : 'This setup isn’t available'}
                 >
                     It may have been deleted. You can start a new session instead.
                 </Alert>
@@ -102,7 +108,7 @@ export default function SetupLayout() {
         return (
             <Panel className="mx-auto mt-10 max-w-[520px]">
                 <p role="status" className="py-6 text-center text-sm text-muted">
-                    {templateId ? 'Loading your template…' : 'Loading your setup…'}
+                    {templateId || criteriaId ? 'Loading your template…' : 'Loading your setup…'}
                 </p>
             </Panel>
         );

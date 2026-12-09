@@ -13,11 +13,11 @@ export default function RoomStatus({ live, estimateMs, label }) {
 
     return (
         <div className="flex h-[88px] items-center gap-8 rounded-[14px] border border-divider bg-white px-6 py-4">
-            <div className="w-[180px] shrink-0">
+            {/* Sized by its text (Cal Sans is wider on some computers), so it never runs into the label. */}
+            <div className="shrink-0">
                 <p className="text-[13px] text-muted">Elapsed time</p>
-                <p className="font-display text-[28px] leading-tight text-ink tabular-nums">
-                    {formatClock(live.elapsedMs)}
-                    <span className="whitespace-pre"> / {formatClock(estimateMs)}</span>
+                <p className="font-display text-[28px] leading-tight whitespace-nowrap text-ink tabular-nums">
+                    {formatClock(live.elapsedMs)} / {formatClock(estimateMs)}
                 </p>
             </div>
 
