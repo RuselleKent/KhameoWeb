@@ -6,7 +6,7 @@
 import axios from 'axios';
 import api from '../../../lib/api';
 import { BRAIN_URL, rememberMockSession } from '../live/live.api';
-import { loadDraft, SOLO_DEFAULT_PILLARS } from './setupDraft';
+import { criteriaFromTemplate, loadDraft, SOLO_DEFAULT_PILLARS } from './setupDraft';
 
 // ---- Mock switch ---------------------------------------------------------------
 export const USE_MOCK = true;
@@ -43,9 +43,19 @@ export async function getSetupDraft(draftId) {
     return data;
 }
 
-/** GET /api/practice/templates/{id}/setup → the template's setup fields (no material). 404 when deleted. */
+/**
+ * GET /api/practice/templates/{id}/setup → the template's setup fields (no material). 404 when deleted.
+ * When it uses one of your criteria templates, it also has that template's `pillars` and
+ * `criteria: { source: 'template', templateId, name, basedOn: null }` (Default when that template was deleted).
+ */
 export async function getTemplateSetup(templateId) {
-    if (USE_MOCK) return SAMPLE_TEMPLATES[templateId] ? mock(SAMPLE_TEMPLATES[templateId]) : mockNotFound();
+    if (USE_MOCK) {
+        const sample = SAMPLE_TEMPLATES[templateId];
+        if (!sample) return mockNotFound();
+        const { criteriaTemplateId, ...fields } = sample;
+        const criteria = findMockCriteriaTemplate(criteriaTemplateId);
+        return mock(criteria ? { ...fields, ...criteriaFromTemplate(criteria) } : fields);
+    }
     const { data } = await api.get(`/api/practice/templates/${templateId}/setup`);
     return data;
 }
@@ -62,12 +72,20 @@ export async function getCriteriaTemplates() {
     return data;
 }
 
+/** GET /api/practice/criteria-templates/{id} → { id, name, pillars, created_at }. 404 when deleted. */
+export async function getCriteriaTemplate(templateId) {
+    if (USE_MOCK) {
+        const template = findMockCriteriaTemplate(templateId);
+        return template ? mock(template) : mockNotFound();
+    }
+    const { data } = await api.get(`/api/practice/criteria-templates/${templateId}`);
+    return data;
+}
+
 /** POST /api/practice/criteria-templates { name, pillars } → the new template. 422: errors.name (taken or empty) */
 export async function saveCriteriaTemplate({ name, pillars }) {
     if (USE_MOCK) {
-        if (criteriaTemplates.some((template) => template.name.toLowerCase() === name.toLowerCase())) {
-            return mockError(422, { name: ['You already have a template with this name.'] });
-        }
+        if (nameTaken(name)) return mockError(422, { name: [NAME_TAKEN] });
         const template = { id: `criteria-${Date.now()}`, name, pillars, created_at: new Date().toISOString() };
         criteriaTemplates = [template, ...criteriaTemplates];
         return mock(template);
@@ -76,7 +94,27 @@ export async function saveCriteriaTemplate({ name, pillars }) {
     return data;
 }
 
-/** DELETE /api/practice/criteria-templates/{id} → 204 (sessions that used it keep their weights) */
+/**
+ * PUT /api/practice/criteria-templates/{id} { name, pillars } → the updated template.
+ * 422: errors.name (taken or empty), errors.pillars (not 100%). 404 when deleted.
+ * Sessions already recorded keep the weights they were scored with.
+ */
+export async function updateCriteriaTemplate(templateId, { name, pillars }) {
+    if (USE_MOCK) {
+        const template = findMockCriteriaTemplate(templateId);
+        if (!template) return mockNotFound();
+        if (nameTaken(name, templateId)) return mockError(422, { name: [NAME_TAKEN] });
+        Object.assign(template, { name, pillars: structuredClone(pillars) });
+        return mock(template);
+    }
+    const { data } = await api.put(`/api/practice/criteria-templates/${templateId}`, { name, pillars });
+    return data;
+}
+
+/**
+ * DELETE /api/practice/criteria-templates/{id} → 204
+ * Sessions that used it keep their weights; practice templates that used it go back to Default.
+ */
 export async function deleteCriteriaTemplate(templateId) {
     if (USE_MOCK) {
         criteriaTemplates = criteriaTemplates.filter((template) => template.id !== templateId);
@@ -265,6 +303,22 @@ export async function createPracticeSession(payload) {
 // ---- Mock helpers --------------------------------------------------------------
 // FRONTEND ONLY: the backend keeps this itself.
 
+const NAME_TAKEN = 'You already have a template with this name.';
+
+/** FRONTEND ONLY: whether another criteria template already has this name (the backend checks this itself). */
+function nameTaken(name, exceptId = null) {
+    return criteriaTemplates.some(
+        (template) => template.id !== exceptId && template.name.toLowerCase() === name.toLowerCase(),
+    );
+}
+
+/**
+ * FRONTEND ONLY: the mock criteria template with this id, or undefined. practice.api.js uses it to show a
+ * practice template's current criteria name (the backend joins it itself).
+ */
+export function findMockCriteriaTemplate(templateId) {
+    return criteriaTemplates.find((template) => template.id === templateId);
+}
 
 /** What GET /api/practice/sessions/{id} will answer (see live/live.api.js), made from the setup payload. */
 function toMockSession(id, payload) {
@@ -370,6 +424,8 @@ const SAMPLE_TEMPLATES = {
         title: 'Scholarship Interview Prep',
         duration: 30,
         delivery: { method: 'practice', goal: 'visual' },
+        // Uses the "Thesis defense focus" criteria template.
+        criteriaTemplateId: 'criteria-1',
     },
     'template-3': {
         title: 'Academic Poster Presentation',

@@ -44,6 +44,8 @@ function initialState(deviceId) {
         result: null,
         clip: null,
         playing: false,
+        // Why the clip couldn't be played (shown under Play test audio), or null.
+        playError: null,
     };
 }
 
@@ -60,6 +62,8 @@ export default class VoiceTester {
         this.listeners = new Set();
         this.alive = false;
         this.openToken = 0;
+        this.playToken = 0; // bumped on every Play and Stop, so a late playback callback knows it's stale
+        this.clipBlob = null;
     }
 
     // ---- React wiring (useSyncExternalStore) ----
@@ -114,6 +118,9 @@ export default class VoiceTester {
         this.stopRecorder();
         this.closeMicrophone();
         if (this.state.clip) URL.revokeObjectURL(this.state.clip.url);
+        this.clipBlob = null;
+        this.playContext?.close().catch(() => {});
+        this.playContext = null;
         this.state = initialState(this.state.deviceId);
     }
 
@@ -204,6 +211,7 @@ export default class VoiceTester {
         if (!this.stream || this.state.phase === 'testing') return;
         this.stopPlayback();
         if (this.state.clip) URL.revokeObjectURL(this.state.clip.url);
+        this.clipBlob = null;
         this.context.resume().catch(() => {});
 
         this.frames = [];
@@ -212,7 +220,15 @@ export default class VoiceTester {
         this.finishAt = null;
         this.floorDb = roomFloor(this.room);
         this.startRecorder();
-        this.set({ phase: 'testing', wordIndex: 0, elapsedMs: 0, result: null, clip: null, hint: liveHint([], 0) });
+        this.set({
+            phase: 'testing',
+            wordIndex: 0,
+            elapsedMs: 0,
+            result: null,
+            clip: null,
+            playError: null,
+            hint: liveHint([], 0),
+        });
     };
 
     /** "Finish test": stops early and judges what was recorded. */
@@ -262,10 +278,14 @@ export default class VoiceTester {
         if (typeof MediaRecorder === 'undefined') return;
         const chunks = [];
         const recorder = new MediaRecorder(this.stream);
-        recorder.ondataavailable = (event) => chunks.push(event.data);
+        recorder.ondataavailable = (event) => {
+            if (event.data?.size) chunks.push(event.data);
+        };
         recorder.onstop = () => {
             if (!this.alive || recorder !== this.finishedRecorder) return;
-            const url = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType }));
+            // Some browsers only know the format once data arrives, so fall back to the first chunk's type.
+            this.clipBlob = new Blob(chunks, { type: recorder.mimeType || chunks[0]?.type || '' });
+            const url = URL.createObjectURL(this.clipBlob);
             this.set({ clip: { url, seconds: Math.round(this.state.elapsedMs / 1000) } });
         };
         recorder.start();
@@ -288,19 +308,78 @@ export default class VoiceTester {
             return;
         }
         if (!this.state.clip || this.state.phase === 'testing') return;
+        if (!this.clipBlob?.size) {
+            this.set({ playError: 'The test recorded no sound. Press Repeat test and try again.' });
+            return;
+        }
+        const token = ++this.playToken;
+        this.set({ playing: true, playError: null });
+
+        // First the browser's audio player. Some browsers can't play the format their own recorder makes,
+        // so if it fails, decode the clip and play it through Web Audio instead.
         const audio = new Audio(this.state.clip.url);
         audio.onended = () => this.stopPlayback();
-        audio.onerror = () => this.stopPlayback();
+        audio.onerror = () => {
+            console.warn('Mic test: the audio player failed', audio.error?.code, audio.error?.message, this.clipBlob.type);
+            this.playWithWebAudio(token);
+        };
         this.audio = audio;
-        audio.play().catch(() => this.stopPlayback());
-        this.set({ playing: true });
+        audio.play().catch((error) => {
+            if (error?.name === 'AbortError' || token !== this.playToken) return; // stopped on purpose
+            if (error?.name === 'NotAllowedError') {
+                this.playbackFailed('Your browser blocked playback. Allow sound for this site, then press Play again.');
+                return;
+            }
+            console.warn('Mic test: play() failed', error?.name, error?.message, this.clipBlob.type);
+            this.playWithWebAudio(token);
+        });
     };
 
+    async playWithWebAudio(token) {
+        if (token !== this.playToken || this.source) return; // stopped, or already playing this way
+        this.detachAudio();
+        try {
+            this.playContext ??= new AudioContext();
+            await this.playContext.resume();
+            const buffer = await this.playContext.decodeAudioData(await this.clipBlob.arrayBuffer());
+            if (token !== this.playToken) return;
+            const source = this.playContext.createBufferSource();
+            source.buffer = buffer;
+            source.connect(this.playContext.destination);
+            source.onended = () => this.source === source && this.stopPlayback();
+            this.source = source;
+            source.start();
+        } catch (error) {
+            if (token !== this.playToken) return;
+            console.warn('Mic test: Web Audio playback failed', error?.name, error?.message, this.clipBlob.type);
+            this.playbackFailed('This browser couldn’t play the test. Press Repeat test and try again.');
+        }
+    }
+
+    playbackFailed(message) {
+        this.stopPlayback();
+        if (this.alive) this.set({ playError: message });
+    }
+
+    detachAudio() {
+        if (!this.audio) return;
+        this.audio.onended = null;
+        this.audio.onerror = null;
+        this.audio.pause();
+        this.audio = null;
+    }
+
     stopPlayback() {
-        if (this.audio) {
-            this.audio.onended = null;
-            this.audio.pause();
-            this.audio = null;
+        this.playToken += 1;
+        this.detachAudio();
+        if (this.source) {
+            this.source.onended = null;
+            try {
+                this.source.stop();
+            } catch {
+                // Already finished.
+            }
+            this.source = null;
         }
         if (this.state.playing) this.set({ playing: false });
     }

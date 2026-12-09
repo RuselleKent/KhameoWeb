@@ -73,6 +73,10 @@ Section 2 adds what the banner needs:
 - `transfer_for_me`: the Primary Host asked you to take over (accept or decline, `docs/api-group-settings.md` section 5).
 - `welcome`: shown before the group opens until you agree (`POST /api/groups/{id}/welcome/agree`); null otherwise.
 - `deletes_at`: when the group will be deleted, if the Primary Host asked.
+- `launch` (public groups only, **not built yet**): `{ "required_members": 20, "joined_members": 7,
+  "launched_at": null }`. `joined_members` counts active members besides the Primary Host. `launched_at` is set
+  the first time it reaches `required_members` and never cleared, so the group stays in Explore if people leave.
+  Until the API sends it, the app counts from `member_count`.
 
 - `member_count` counts active people only (suspended people are left out).
 - `my_role` is the signed-in user's role in this group. The app picks the tabs and pages from it together
@@ -191,13 +195,71 @@ Pages for another role answer `403` with a message; people outside the group get
 
 ### `POST /api/groups` (multipart)
 
-`name` (≤ 40), `description` (20–1000), `category` (one of the categories), `privacy`, `kind`, `organization`
-(required for `school`), `cover` (optional JPG or PNG, ≤ 5 MB). Verified Hosts only (`403` otherwise). Answers
-`201 { "id" }`; the creator is its Primary Host. Throttled to 10 a minute.
+`name` (≤ 40), `description` (20–1000), `category` (one of the categories), `privacy`, `organization`
+(the institution or company name, required for `private`), `cover` (optional JPG or PNG, ≤ 5 MB).
+Answers `201 { "id" }`; the creator is its Primary Host. Throttled to 10 a minute.
+
+- **Public**: any signed-in, onboarded user. Always a community group (`kind: community`, no `organization`).
+- **Private**: verified Hosts only (`403` otherwise). It belongs to an institution or company
+  (`kind: school` in the database, shown as "organization" in the app; the value isn't renamed yet).
+- `kind` is set by the server from `privacy`; a `kind` the client sends is ignored.
+
+The app then saves the group's rules with `PUT /api/groups/{id}/welcome` (`docs/api-group-settings.md`),
+as the last part of the "Create group" Rules step.
 
 ### `DELETE /api/groups/{id}/membership`
 
 Leaves the group (`204`). `409` for the Primary Host, who transfers the group first.
+
+## 9. Explore public groups
+
+Status: **not built yet**. The frontend answers from `Frontend/src/mockdata/publicGroups.js` (`USE_MOCK_EXPLORE`
+in `groups.api.js`) until Russel adds these endpoints.
+
+### `GET /api/groups/explore`
+
+Any signed-in, onboarded user. Every **active public** group that has **launched** (`launch.launched_at` set:
+20 members besides its Primary Host) with `listed_in_discover` on, that the user is **not** an active member of,
+most members first. Private groups never appear.
+
+```json
+{
+  "groups": [{
+    "id": 12,
+    "name": "Manila Toastmasters Circle",
+    "tagline": "Weekly impromptu rounds for working professionals.",
+    "category": "Public speaking",
+    "kind": "community",
+    "organization": null,
+    "cover_url": null,
+    "logo_url": null,
+    "member_count": 64,
+    "primary_host": "Carlo Mendoza",
+    "open_activities": 2,
+    "has_pending_request": false
+  }],
+  "categories": ["Public speaking", "Debate", "Storytelling"]
+}
+```
+
+- `open_activities`: activities in the `open` state right now (shows the group is active).
+- `has_pending_request`: the user already asked and the Primary Host hasn't decided yet.
+- `categories`: the categories that appear in `groups`, for the filter chips.
+
+### `POST /api/groups/{id}/join-request { message? }`
+
+Asks to join a listed public group without a code. `message` is optional (up to 300 characters) and shown to
+the Primary Host with the request (section 5).
+
+- A pending request is made (or the existing one kept) → `201 { "status": "requested", "group_id": 12 }`
+- Already an active member → `200 { "status": "member", "group_id": 12 }`
+- `404` when the group isn't public, isn't listed, or isn't active. `422 errors.message` when too long.
+  Throttled to 10 a minute.
+
+### `DELETE /api/groups/{id}/join-request`
+
+Withdraws the user's pending request (`204`). `409` when it was already approved or declined. The app asks
+for confirmation first.
 
 ## Sample data
 

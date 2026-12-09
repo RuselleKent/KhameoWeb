@@ -147,9 +147,8 @@ export function stepProblem(index, draft) {
         if (selectedAudiences(draft).length === 0) return 'Pick at least one target audience to continue.';
     }
     if (index === 1) {
-        if (pillarTotal(draft.pillars) !== 100) return 'The four pillars must add up to 100%.';
-        const uneven = draft.pillars.find((pillar) => factorTotal(pillar) !== 100);
-        if (uneven) return `${uneven.name} factors must add up to 100%.`;
+        const problem = criteriaProblem(draft.pillars);
+        if (problem) return problem;
     }
     if (index === 3) {
         const { content } = draft;
@@ -190,6 +189,21 @@ export function deliveryLabel(draft) {
 
 export function pillarTotal(pillars) {
     return pillars.reduce((sum, pillar) => sum + pillar.weight, 0);
+}
+
+/** Why these weights can't be used or saved, or null when they're fine (the Criteria step and criteria templates). */
+export function criteriaProblem(pillars) {
+    if (pillarTotal(pillars) !== 100) return 'The four pillars must add up to 100%.';
+    const uneven = pillars.find((pillar) => factorTotal(pillar) !== 100);
+    return uneven ? `${uneven.name} factors must add up to 100%.` : null;
+}
+
+/** The draft fields for starting from a criteria template: its weights, selected on the Criteria step. */
+export function criteriaFromTemplate(template) {
+    return {
+        pillars: structuredClone(template.pillars),
+        criteria: { source: 'template', templateId: template.id, name: template.name, basedOn: null },
+    };
 }
 
 /** "Default", a template's name, or "Custom · from Default". */

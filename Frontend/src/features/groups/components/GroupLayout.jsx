@@ -1,6 +1,6 @@
 // Layout for every group dashboard page. Loads the group from getGroup() in groups.api.js (docs/api-groups.md).
 // Before the tabs it shows what needs you first: the welcome screen (until you agree), an ownership transfer
-// waiting for your answer, and a pending deletion.
+// waiting for your answer, a pending deletion, and (a public group's Primary Host) the launch progress.
 
 import { useCallback, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useMatches, useParams } from 'react-router-dom';
@@ -162,6 +162,18 @@ export default function GroupLayout() {
                 </p>
             )}
             {group.transferForMe && <TransferRequest group={group} onAnswered={reload} />}
+            {group.myRole === 'primary_host' && group.launch && !group.launch.launched && (
+                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-accent-soft px-4 py-3">
+                    <p className="text-xs text-ink">
+                        <span className="font-semibold">Not in Explore yet.</span> {group.launch.joined} of{' '}
+                        {group.launch.required} members have joined. Your group is listed once{' '}
+                        {group.launch.required} join.
+                    </p>
+                    <Button to={`${base}/launch`} variant="accent" size="sm">
+                        Launch checklist
+                    </Button>
+                </div>
+            )}
 
             <GroupHeader
                 group={group}
