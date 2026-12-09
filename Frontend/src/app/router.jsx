@@ -43,6 +43,7 @@ import HostProfilePage from '../features/onboarding/pages/host/ProfilePage';
 import HostReadyPage from '../features/onboarding/pages/host/ReadyPage';
 import HomePage from '../features/home/pages/HomePage';
 import LibraryPage from '../features/library/pages/LibraryPage';
+import AnalyticsPage from '../features/analytics/pages/AnalyticsPage';
 import MyProfilePage from '../features/profile/pages/ProfilePage';
 import PracticeHome from '../features/practice/pages/PracticeHome';
 import PracticeMicCheck from '../features/practice/pages/PracticeMicCheck';
@@ -496,6 +497,8 @@ export const router = createBrowserRouter([
                   { path: 'rehearsal/:sessionId/start', element: <MicCheckPage /> },
                   // FRONTEND ONLY: not built yet. The rehearsal room (recording).
                   { path: 'rehearsal/:sessionId/live', element: <ComingSoonPage title="Rehearsal room" /> },
+                  // Personal analytics (?range=7d|30d|all&source=…). Group results stay in each group's Analytics tab.
+                  { path: 'analytics', element: <AnalyticsPage /> },
                   { path: 'analytics', element: <ComingSoonPage title="Analytics" /> },
                   // Your profile, from the profile card at the top right: photo, names, bio and leaderboard medals.
                   // Editing it stays in Settings.
