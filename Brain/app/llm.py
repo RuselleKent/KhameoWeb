@@ -7,6 +7,7 @@ The live transcription (Phase 2) has its own connection in app/live/.
 
 import asyncio
 import logging
+import time
 from typing import TypeVar
 
 from google import genai
@@ -49,6 +50,13 @@ def get_client() -> genai.Client:
         _client = genai.Client(api_key=settings.gemini_api_key)
     return _client
 
+def thinking_config(model: str, level: str) -> types.ThinkingConfig | None:
+    """How hard the model thinks. Gemini 2.x models only know a thinking budget, so they get the smallest one."""
+    if not level:
+        return None
+    if model.startswith("gemini-2"):
+        return types.ThinkingConfig(thinking_budget=0 if "lite" in model or level in ("minimal", "low") else -1)
+    return types.ThinkingConfig(thinking_level=level.upper())
 
 async def ask_json(
     prompt: str,
@@ -66,15 +74,20 @@ async def ask_json(
         response_mime_type="application/json",
         response_schema=shape,
         temperature=temperature,
+        # Newer Gemini models think before answering, and on their default level that can take a minute.
+        # Sectioning and question writing don't need deep thinking, so they answer in seconds.
+        thinking_config=thinking_config(model or settings.text_model, settings.text_thinking_level),
     )
 
     for attempt, wait in enumerate((0, *RETRY_WAITS), start=1):
         if wait:
             await asyncio.sleep(wait)
+        started = time.monotonic()
         try:
             response = await client.aio.models.generate_content(
                 model=model or settings.text_model, contents=contents, config=config
             )
+
         except errors.APIError as error:
             if error.code in RETRY_STATUS and attempt <= len(RETRY_WAITS):
                 logger.warning("Gemini %s on try %s, trying again in %ss.", error.code, attempt, RETRY_WAITS[attempt - 1])

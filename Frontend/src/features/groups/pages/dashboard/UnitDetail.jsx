@@ -1,5 +1,6 @@
 // One Unit's page (/groups/:groupId/units/:unitId): from getUnit() in units.api.js (docs/api-units.md section 3),
-// with its activities and leaderboard.
+// with its activities and leaderboard. The Primary Host manages it; its Co-Hosts and Coaches see it, and a
+// Co-Host approves its join requests when allowed (`unit.can`).
 
 import { useCallback, useEffect, useState } from 'react';
 import { useOutletContext, useParams, useSearchParams } from 'react-router-dom';
@@ -83,6 +84,9 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
 
     const status = UNIT_STATUS[unit.status];
     const newActivityTo = `/groups/${group.id}/activities/new`;
+    const canManage = unit.can?.manage ?? false;
+    const canApprove = canManage || (unit.can?.approve_requests ?? false);
+    const canCreate = Boolean(group.permissions.create_activities);
 
     /** Runs a change, then shows the fresh Unit. Any failure reloads the page's data. */
     async function run(change) {
@@ -137,6 +141,7 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
                     <h2 className="text-2xl leading-tight text-ink">{unit.name}</h2>
                     <Pill tone={status.tone}>{status.label}</Pill>
                 </div>
+                {canManage && (
                 <div className="flex gap-2">
                     <Button size="sm" onClick={() => setInviting(true)} disabled={unit.status !== 'active'}>
                         Invite members
@@ -180,6 +185,7 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
                         </Button>
                     )}
                 </div>
+                )}
             </div>
 
             {unit.description && <p className="mt-3 text-xs text-muted">{unit.description}</p>}
@@ -217,6 +223,7 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
                     <>
                         <JoinRequests
                             unit={unit}
+                            canApprove={canApprove}
                             busy={busy}
                             onApprove={approve}
                             onDecline={(request) =>
@@ -231,6 +238,7 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
                         />
                         <MemberList
                             unit={unit}
+                            canRemove={canManage}
                             onRemove={(member) =>
                                 setConfirming({
                                     kind: 'remove',
@@ -241,7 +249,7 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
                                 })
                             }
                         />
-                        <StaffList staff={unit.staff} onChange={() => setChangingStaff(true)} />
+                        <StaffList staff={unit.staff} canChange={canManage} onChange={() => setChangingStaff(true)} />
                     </>
                 )}
                 {view === 'activities' &&
@@ -259,24 +267,28 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
                                             progressText: activityProgressText(activity),
                                         }}
                                         action={
-                                            activity.state === 'scheduled'
+                                            canManage && activity.state === 'scheduled'
                                                 ? { label: 'Edit', to: `/groups/${group.id}/activities/${activity.id}/setup` }
                                                 : { label: 'View', to: `/groups/${group.id}/activities/${activity.id}` }
                                         }
                                     />
                                 ))}
                             </div>
-                            <Button to={newActivityTo} size="sm" className="self-start">
-                                Assign a new activity
-                            </Button>
+                            {canCreate && (
+                                <Button to={newActivityTo} size="sm" className="self-start">
+                                    Assign a new activity
+                                </Button>
+                            )}
                         </>
                     ) : (
                         <Panel className="py-10 text-center">
                             <p className="text-sm font-semibold text-ink">No activities for this Unit yet</p>
                             <p className="mt-1 text-sm text-muted">Activities you assign to {unit.name} show up here.</p>
-                            <Button to={newActivityTo} size="sm" className="mt-4">
-                                Assign a new activity to this unit
-                            </Button>
+                            {canCreate && (
+                                <Button to={newActivityTo} size="sm" className="mt-4">
+                                    Assign a new activity to this unit
+                                </Button>
+                            )}
                         </Panel>
                     ))}
                 {view === 'leaderboard' && <Leaderboard unit={unit} />}
@@ -310,7 +322,7 @@ function UnitView({ group, unit, setUnit, reload, initialView }) {
 }
 
 /** People waiting to join this Unit with its code. */
-function JoinRequests({ unit, busy, onApprove, onDecline }) {
+function JoinRequests({ unit, canApprove, busy, onApprove, onDecline }) {
     return (
         <Panel title={`Join requests · ${unit.name}`}>
             {unit.requests.length > 0 ? (
@@ -334,6 +346,7 @@ function JoinRequests({ unit, busy, onApprove, onDecline }) {
                                 <td className="py-3 text-ink">Unit code {unit.code}</td>
                                 <td className="py-3 text-muted">{formatDay(request.sent_at)}</td>
                                 <td className="py-3">
+                                    {canApprove && (
                                     <div className="flex justify-end gap-2">
                                         <Button variant="neutral" size="sm" disabled={busy} onClick={() => onDecline(request)}>
                                             Decline
@@ -342,6 +355,7 @@ function JoinRequests({ unit, busy, onApprove, onDecline }) {
                                             Approve
                                         </Button>
                                     </div>
+                                    )}
                                 </td>
                             </tr>
                         ))}
@@ -355,7 +369,7 @@ function JoinRequests({ unit, busy, onApprove, onDecline }) {
 }
 
 /** Everyone who joined the Unit as a Member. */
-function MemberList({ unit, onRemove }) {
+function MemberList({ unit, canRemove, onRemove }) {
     return (
         <Panel title="Members" subtitle={`Everyone who joined with ${unit.code}.`}>
             {unit.members.length > 0 ? (
@@ -381,13 +395,15 @@ function MemberList({ unit, onRemove }) {
                                 </td>
                                 <td className="py-3 text-right font-semibold text-ink tabular-nums">{member.average ?? '—'}</td>
                                 <td className="py-3 pl-4 text-right">
-                                    <button
-                                        type="button"
-                                        onClick={() => onRemove(member)}
-                                        className="text-xs font-semibold text-brand hover:underline"
-                                    >
-                                        Remove
-                                    </button>
+                                    {canRemove && (
+                                        <button
+                                            type="button"
+                                            onClick={() => onRemove(member)}
+                                            className="text-xs font-semibold text-brand hover:underline"
+                                        >
+                                            Remove
+                                        </button>
+                                    )}
                                 </td>
                             </tr>
                         ))}
@@ -435,7 +451,7 @@ function Leaderboard({ unit }) {
 }
 
 /** The Co-Hosts and Coaches assigned to this Unit. */
-function StaffList({ staff, onChange }) {
+function StaffList({ staff, canChange, onChange }) {
     return (
         <Panel title="Staff for this Unit" subtitle="Assign or change hosts anytime. Staff aren’t ranked.">
             {staff.length > 0 ? (
@@ -450,9 +466,11 @@ function StaffList({ staff, onChange }) {
             ) : (
                 <p className="mt-3 text-sm text-muted">No staff assigned yet.</p>
             )}
-            <Button variant="neutral" size="sm" className="mt-3" onClick={onChange}>
-                Change staff
-            </Button>
+            {canChange && (
+                <Button variant="neutral" size="sm" className="mt-3" onClick={onChange}>
+                    Change staff
+                </Button>
+            )}
         </Panel>
     );
 }

@@ -15,7 +15,7 @@ import Pill from './Pill';
 export default function ActivityCard({ activity, editTo, onOpen, action }) {
     const state = ACTIVITY_STATES[activity.state];
     const progress = activity.total ? Math.round((activity.done / activity.total) * 100) : 0;
-    const scheduled = activity.state === 'scheduled';
+    const scheduled = ['scheduled', 'pending', 'draft'].includes(activity.state);
 
     return (
         <article

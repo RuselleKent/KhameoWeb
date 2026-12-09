@@ -21,6 +21,19 @@
   --color-mint: #2DBDA8;         /* "They adapt." highlight */
   --color-mint-light: #54D2C0;   /* panel edge stripe */
 
+  /* App sidebar */
+  --color-sidebar: #162C2C;        /* sidebar background */
+  --color-sidebar-active: #345655; /* selected link */
+  --color-sidebar-icon: #C0CFCA;   /* selected link icon */
+
+  /* Leaderboard medals (profile badges) */
+  --color-gold: #B8860B;         /* medal ring and text */
+  --color-gold-soft: #FBF1D6;    /* medal background */
+  --color-silver: #6F7C82;
+  --color-silver-soft: #ECEFF1;
+  --color-bronze: #A0522D;
+  --color-bronze-soft: #F7E6DA;
+
   /* Feedback */
   --color-danger: #B5061A;       /* error text and "!" badge */
   --color-danger-line: #E41105;  /* border of a field with an error */

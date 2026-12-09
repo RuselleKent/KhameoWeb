@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Activity;
 use App\Models\Group;
 use App\Services\ActivityService;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
@@ -46,8 +47,34 @@ class ActivityStatusController extends Controller
         abort_unless($activity->units()->whereKey($unitId)->exists(), 404);
         abort_unless($activity->state() === Activity::STATE_LOCKED, 409, 'Results can be published once the activity locks.');
 
+        $missing = $this->activities->ungradedCount($activity, $unitId);
+        abort_if($missing > 0, 409, "Results publish once every submission is graded. {$missing} still need a grade.");
+
         $this->activities->publishResults($activity, $unitId, $request->user());
 
         return response()->noContent();
+    }
+
+    /**
+     * POST /api/groups/{group}/activities/publish-ready: publishes every Unit result that's ready
+     * (locked, every submission graded). Answers { published: count }.
+     */
+    public function publishReady(Request $request, Group $group): JsonResponse
+    {
+        Gate::authorize('manage', $group);
+
+        $count = 0;
+        $activities = $group->activities()->active()->live()->where('due_at', '<=', now())->with('units')->get();
+
+        foreach ($activities as $activity) {
+            foreach ($activity->units as $unit) {
+                if ($unit->pivot->results_published_at === null && $this->activities->ungradedCount($activity, $unit->id) === 0) {
+                    $this->activities->publishResults($activity, $unit->id, $request->user());
+                    $count++;
+                }
+            }
+        }
+
+        return response()->json(['published' => $count]);
     }
 }

@@ -1,4 +1,4 @@
-// FRONTEND ONLY: picks a page by your role in the group. No backend calls.
+// Picks a page by your role in the group.
 
 import { useOutletContext } from 'react-router-dom';
 

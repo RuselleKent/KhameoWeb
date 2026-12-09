@@ -1,15 +1,15 @@
-// FRONTEND ONLY: no backend yet (requestTransfer in privateSettings.api.js answers from sample data).
 // The two pop-ups behind "Choose a new owner": first type the group name to confirm, then pick the new
-// Primary Host and your role afterwards, and send the request.
+// Primary Host and your role afterwards, and send the request (requestTransfer in settings.api.js).
+// Only verified Hosts already in the group can be picked; they accept from the group's banner.
 
 import { useState } from 'react';
 import Button from '../../../../components/ui/Button';
 import FieldError from '../../../../components/ui/FieldError';
 import Modal from '../../components/Modal';
-import { requestTransfer } from './privateSettings.api';
+import { requestTransfer } from '../../settings.api';
 
 const MY_ROLES = [
-    { id: 'cohost', label: 'Co-Host' },
+    { id: 'co_host', label: 'Co-Host' },
     { id: 'coach', label: 'Coach' },
     { id: 'member', label: 'Member' },
     { id: 'leave', label: 'Leave the group' },
@@ -32,7 +32,7 @@ function TransferSteps({ groupId, danger, onClose, onSent }) {
     const [step, setStep] = useState('confirm');
     const [typedName, setTypedName] = useState('');
     const [hostId, setHostId] = useState(danger.candidates[0]?.id ?? '');
-    const [myRole, setMyRole] = useState('cohost');
+    const [myRole, setMyRole] = useState('co_host');
     const [sending, setSending] = useState(false);
     const [failed, setFailed] = useState(false);
 
@@ -97,7 +97,7 @@ function TransferSteps({ groupId, danger, onClose, onSent }) {
 
             <label className="mt-4 block text-xs font-semibold text-ink">
                 New Primary Host
-                <select value={hostId} onChange={(event) => setHostId(event.target.value)} className={fieldClass}>
+                <select value={hostId} onChange={(event) => setHostId(Number(event.target.value))} className={fieldClass}>
                     {danger.candidates.map((candidate) => (
                         <option key={candidate.id} value={candidate.id}>
                             {candidate.name} · {candidate.role}
@@ -116,6 +116,12 @@ function TransferSteps({ groupId, danger, onClose, onSent }) {
                 </select>
             </label>
 
+            {danger.candidates.length === 0 && (
+                <p className="mt-3 rounded-lg bg-accent-soft px-3 py-2 text-xs text-[#B84A0F]">
+                    Nobody here can take over yet. Only verified Hosts who are already in the group can become Primary
+                    Host.
+                </p>
+            )}
             {failed && <FieldError className="mt-3">Couldn’t send the request. Try again.</FieldError>}
 
             <div className="mt-5 flex justify-end gap-2">

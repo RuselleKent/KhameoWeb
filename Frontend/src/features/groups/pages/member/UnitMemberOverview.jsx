@@ -1,36 +1,60 @@
-// FRONTEND ONLY: Overview for a Member of a private group (/groups/:groupId). Sample data is at the bottom.
-// No backend calls; "Leave group" only goes back to Groups.
+// Overview (/groups/:groupId) for a Member of a private group: their Unit, what's assigned, their rank, the
+// latest Coach feedback, what's coming up and the announcements. From getMyUnit() in memberUnit.api.js
+// (docs/api-member-unit.md section 1).
 
-import { useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useState } from 'react';
+import { useNavigate, useOutletContext } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
 import ConfirmDialog from '../../../../components/ui/ConfirmDialog';
-import { useAuth } from '../../../../hooks/useAuth';
 import { cn } from '../../../../lib/utils';
+import useLoad from '../../../settings/useLoad';
+import PageState from '../../components/PageState';
 import Panel from '../../components/Panel';
 import StatCard from '../../components/StatCard';
+import { timeAgo } from '../../components/timeAgo';
+import { leaveGroup } from '../../groups.api';
+import { getMyUnit } from '../../memberUnit.api';
 import { UnitActivityCards } from './UnitActivities';
 
-/**
- * A private group's Member sees their Unit: what's assigned, their rank, the Coach's latest feedback,
- * what's coming up and the announcements.
- */
 export default function UnitMemberOverview() {
-    const { groupId } = useParams();
+    const { group } = useOutletContext();
+    const load = useCallback(() => getMyUnit(group.id), [group.id]);
+    const { data, loading, error, reload } = useLoad(load);
+
+    return (
+        <PageState loading={loading} error={error} onRetry={reload} label="your Unit">
+            {data && <OverviewView group={group} data={data} />}
+        </PageState>
+    );
+}
+
+function OverviewView({ group, data }) {
     const navigate = useNavigate();
-    const { user } = useAuth();
-    const yourName = user?.display_name || user?.name || 'You';
     const [confirmLeave, setConfirmLeave] = useState(false);
-    const base = `/groups/${groupId}`;
+    const [leaving, setLeaving] = useState(false);
+    const [leaveFailed, setLeaveFailed] = useState(false);
+    const base = `/groups/${group.id}`;
+    const { unit } = data;
+
+    async function leave() {
+        setLeaving(true);
+        setLeaveFailed(false);
+        try {
+            await leaveGroup(group.id);
+            navigate('/groups');
+        } catch {
+            setLeaveFailed(true);
+            setLeaving(false);
+        }
+    }
 
     return (
         <div className="space-y-4">
             <div className="flex items-center gap-3 rounded-xl bg-brand-soft px-4 py-2.5">
-                <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white">
-                    Your Unit · {YOUR_UNIT.name}
-                </span>
+                <span className="rounded-full bg-brand px-2.5 py-0.5 text-xs font-semibold text-white">Your Unit · {unit.name}</span>
                 <span className="flex-1 text-xs text-brand-dark">
-                    Joined with Unit code {YOUR_UNIT.code} · {YOUR_UNIT.members} members · Coach assigned
+                    Joined with Unit code {unit.code} · {unit.members} members ·{' '}
+                    {unit.coach ? `Coach ${unit.coach}` : 'no Coach yet'}
                 </span>
                 <button
                     type="button"
@@ -39,51 +63,41 @@ export default function UnitMemberOverview() {
                 >
                     Leave group
                 </button>
-                <Button
-                    to={`${base}/progress`}
-                    variant="ghostBrand"
-                    size="sm"
-                    className="h-8! bg-accent-soft! text-[#B84A0F]!"
-                >
+                <Button to={`${base}/progress`} variant="ghostBrand" size="sm" className="h-8! bg-accent-soft! text-[#B84A0F]!">
                     My progress
                 </Button>
             </div>
 
-            <p className="flex items-center gap-2 rounded-xl border border-divider bg-white px-4 py-2.5 text-xs text-brand-dark">
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-success" />
-                Synced with {YOUR_UNIT.name} · new activities, scores, leaderboard and announcements appear here and on
-                your Home as soon as they change.
-            </p>
-
             <div className="grid grid-cols-4 gap-4">
-                {SAMPLE_STATS.map((stat) => (
+                {data.stats.map((stat) => (
                     <StatCard key={stat.label} {...stat} />
                 ))}
             </div>
 
             <div className="grid grid-cols-[1fr_360px] items-start gap-4">
-                <UnitActivityCards className="grid-cols-2" />
+                <UnitActivityCards groupId={group.id} activities={data.activities} className="grid-cols-2" />
 
                 <aside className="space-y-4">
-                    <Panel
-                        title={`${YOUR_UNIT.name} leaderboard`}
-                        action={<span className="text-xs text-muted">Average of all scores</span>}
-                    >
-                        <ol className="mt-3">
-                            {SAMPLE_LEADERBOARD.map((row) => (
-                                <li
-                                    key={row.rank}
-                                    className={cn(
-                                        'flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm',
-                                        row.you && 'bg-accent-soft font-semibold',
-                                    )}
-                                >
-                                    <span className="w-4 text-xs font-semibold text-accent">{row.rank}</span>
-                                    <span className="flex-1 text-ink">{row.you ? `${yourName} · you` : row.name}</span>
-                                    <span className="font-semibold text-ink tabular-nums">{row.score}</span>
-                                </li>
-                            ))}
-                        </ol>
+                    <Panel title={`${unit.name} leaderboard`} action={<span className="text-xs text-muted">Average of graded scores</span>}>
+                        {data.leaderboard.length > 0 ? (
+                            <ol className="mt-3">
+                                {data.leaderboard.map((row) => (
+                                    <li
+                                        key={`${row.rank}-${row.name}`}
+                                        className={cn(
+                                            'flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm',
+                                            row.you && 'bg-accent-soft font-semibold',
+                                        )}
+                                    >
+                                        <span className="w-4 text-xs font-semibold text-accent">{row.rank}</span>
+                                        <span className="flex-1 text-ink">{row.you ? `${row.name} · you` : row.name}</span>
+                                        <span className="font-semibold text-ink tabular-nums">{row.score}</span>
+                                    </li>
+                                ))}
+                            </ol>
+                        ) : (
+                            <p className="mt-3 text-sm text-muted">The ranking appears once results are published.</p>
+                        )}
                         <Button to={`${base}/leaderboard`} variant="neutral" size="sm" className="mt-3">
                             Open leaderboard
                         </Button>
@@ -91,45 +105,69 @@ export default function UnitMemberOverview() {
 
                     <Panel
                         title="Latest from your Coach"
-                        action={<span className="text-xs text-muted">{COACH_FEEDBACK.activity}</span>}
+                        action={
+                            data.coach_feedback && (
+                                <span className="text-xs text-muted">
+                                    {data.coach_feedback.activity} · {data.coach_feedback.score}
+                                </span>
+                            )
+                        }
                     >
-                        <p className="mt-2 text-sm text-ink">“{COACH_FEEDBACK.text}”</p>
+                        {data.coach_feedback ? (
+                            <p className="mt-2 text-sm text-ink">“{data.coach_feedback.text}”</p>
+                        ) : (
+                            <p className="mt-2 text-sm text-muted">Feedback shows here once your results are published.</p>
+                        )}
                         <Button to={`${base}/progress`} variant="ghostBrand" size="sm" className="mt-3 bg-brand-soft">
                             See my progress
                         </Button>
                     </Panel>
 
                     <Panel title="Coming up">
-                        <ul className="mt-3 space-y-2">
-                            {SAMPLE_COMING_UP.map((item) => (
-                                <li key={item.title} className="flex items-center gap-3 text-sm">
-                                    <span className="w-12 shrink-0 text-xs font-semibold text-[#B84A0F]">
-                                        {item.date}
-                                    </span>
-                                    <span className="flex-1 text-ink">{item.title}</span>
-                                    <span className="text-xs text-muted">{item.status}</span>
-                                </li>
-                            ))}
-                        </ul>
+                        {data.coming_up.length > 0 ? (
+                            <ul className="mt-3 space-y-2">
+                                {data.coming_up.map((item) => (
+                                    <li key={item.id} className="flex items-center gap-3 text-sm">
+                                        <span className="w-12 shrink-0 text-xs font-semibold text-[#B84A0F]">{item.date}</span>
+                                        <span className="flex-1 text-ink">{item.title}</span>
+                                        <span className="text-xs text-muted">{item.status}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="mt-3 text-sm text-muted">Nothing due right now.</p>
+                        )}
                     </Panel>
 
                     <Panel title="Announcements" subtitle="Read only. Hosts post here.">
-                        <ul className="mt-3 space-y-3">
-                            {SAMPLE_ANNOUNCEMENTS.map((item) => (
-                                <li key={item.id}>
-                                    <p className="text-xs text-muted">
-                                        {item.author} · {item.when} · {item.audience}
-                                    </p>
-                                    <p className="mt-0.5 text-sm text-ink">{item.text}</p>
-                                </li>
-                            ))}
-                        </ul>
+                        {data.announcements.length > 0 ? (
+                            <ul className="mt-3 space-y-3">
+                                {data.announcements.map((item) => (
+                                    <li key={item.id}>
+                                        <p className="text-xs text-muted">
+                                            {item.author} · {timeAgo(item.created_at)} · {item.audience}
+                                        </p>
+                                        <p className="mt-0.5 text-sm text-ink">{item.body}</p>
+                                    </li>
+                                ))}
+                            </ul>
+                        ) : (
+                            <p className="mt-3 text-sm text-muted">No announcements yet.</p>
+                        )}
                     </Panel>
 
                     <Panel
                         title="Hosts and coach"
-                        subtitle="Primary Host · Co-Host · your Unit’s Coach. They see your submitted attempt only, never your other attempts."
-                    />
+                        subtitle={[
+                            unit.primary_host && `Primary Host · ${unit.primary_host}`,
+                            unit.co_host && `Co-Host · ${unit.co_host}`,
+                            unit.coach && `Coach · ${unit.coach}`,
+                        ]
+                            .filter(Boolean)
+                            .join(' · ')}
+                    >
+                        <p className="mt-2 text-xs text-muted">They see your submitted attempt only, never your other attempts.</p>
+                    </Panel>
                 </aside>
             </div>
 
@@ -137,66 +175,15 @@ export default function UnitMemberOverview() {
                 open={confirmLeave}
                 title="Leave this group?"
                 confirmLabel="Leave group"
-                onConfirm={() => navigate('/groups')}
+                loading={leaving}
+                loadingText="Leaving…"
+                onConfirm={leave}
                 onCancel={() => setConfirmLeave(false)}
             >
-                You’ll leave {YOUR_UNIT.name} and lose access to its activities and leaderboard. To come back you’ll
-                need the Unit code again.
+                You’ll leave {unit.name} and lose access to its activities and leaderboard. To come back you’ll need the
+                Unit code again.
+                {leaveFailed && <span className="mt-2 block text-danger">Couldn’t leave the group. Try again.</span>}
             </ConfirmDialog>
         </div>
     );
 }
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: placeholder data for this page. Replace with the backend later.
-// ---------------------------------------------------------------------------
-
-const YOUR_UNIT = { name: 'BSIT 4-A', code: 'AC-2210-4A', members: 12 };
-
-const SAMPLE_STATS = [
-    {
-        label: 'Assigned to you',
-        value: '3 open',
-        note: 'Solution pitch · Persuasive outline · Practice question round',
-        highlight: true,
-    },
-    { label: 'Due next', value: 'Oct 28', note: 'Solution pitch · 11:59 PM' },
-    { label: 'Unit total', value: '81.0', note: 'Average of 2 finalized' },
-    { label: 'Rank in BSIT 4-A', value: '#6 of 11', note: 'Unit total leaderboard' },
-];
-
-// `you: true` is the signed-in Member's row (shown with their own name).
-const SAMPLE_LEADERBOARD = [
-    { rank: 1, name: 'Maya Santos', score: '90.0' },
-    { rank: 2, name: 'Leo Tan', score: '87.5' },
-    { rank: 3, name: 'Bea Lim', score: '83.0' },
-    { rank: 6, you: true, score: '81.0' },
-];
-
-const COACH_FEEDBACK = {
-    activity: 'Informative speech · 82',
-    text: 'Strong opening and clear structure. Slow down in the middle section and cut the fillers before your conclusion.',
-};
-
-const SAMPLE_COMING_UP = [
-    { date: 'Oct 28', title: 'Solution pitch', status: 'Not started' },
-    { date: 'Oct 28', title: 'Persuasive outline', status: 'Submitted' },
-    { date: 'Nov 4', title: 'Practice question round', status: 'Not started' },
-];
-
-const SAMPLE_ANNOUNCEMENTS = [
-    {
-        id: 1,
-        author: 'Co-Host',
-        when: '2h',
-        audience: 'BSIT 4-A',
-        text: 'Reminder: Solution pitch is due Wed, Oct 28. Upload your deck before you record your attempts.',
-    },
-    {
-        id: 2,
-        author: 'Primary Host',
-        when: '1d',
-        audience: 'All Units',
-        text: 'Practice question round is open for all Units. Answer by Wed, Nov 4.',
-    },
-];

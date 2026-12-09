@@ -63,7 +63,7 @@ export default function CreateActivity() {
                 <title>New activity · Khameo</title>
                 <p className="text-sm font-semibold text-ink">
                     {status === 403
-                        ? 'Only the Primary Host can create activities in this group.'
+                        ? error.response?.data?.message ?? 'You can’t create activities in this group.'
                         : status === 404
                           ? 'This group or activity wasn’t found.'
                           : 'Couldn’t load the activity setup.'}
@@ -179,7 +179,9 @@ function Wizard({ groupId, activityId, setup, start, editing }) {
                     </p>
                 </div>
                 <span className="rounded-lg bg-divider/70 px-3 py-1.5 text-sm font-semibold text-muted">
-                    Saved when you {editing ? 'save changes' : 'publish'}
+                    {setup.needs_approval
+                        ? 'A Co-Host or the Primary Host approves it before it opens'
+                        : `Saved when you ${editing ? 'save changes' : 'publish'}`}
                 </span>
             </div>
 
@@ -221,6 +223,8 @@ function Wizard({ groupId, activityId, setup, start, editing }) {
                     editing={editing}
                     saving={saving}
                     saveError={saveError}
+                    needsApproval={Boolean(setup.needs_approval)}
+                    canSaveTemplate={Boolean(setup.can_save_templates)}
                     onEdit={() => goTo(0)}
                     onFinish={save}
                 />
@@ -269,11 +273,20 @@ function stepProblem(stepIndex, activity) {
 
 /** Shown after the activity is saved. */
 function FinishedNotice({ title, state, editing, activitiesPath, activityPath }) {
-    const heading = editing ? 'Changes saved' : state === 'scheduled' ? 'Release scheduled' : 'Activity published';
+    const heading =
+        state === 'pending'
+            ? 'Sent for approval'
+            : editing
+              ? 'Changes saved'
+              : state === 'scheduled'
+                ? 'Release scheduled'
+                : 'Activity published';
     const body =
-        state === 'scheduled'
-            ? 'Members will see it when it opens.'
-            : 'It’s open now. Members in its Units can start it.';
+        state === 'pending'
+            ? 'A Co-Host or the Primary Host approves it, then it opens on its release date.'
+            : state === 'scheduled'
+              ? 'Members will see it when it opens.'
+              : 'It’s open now. Members in its Units can start it.';
 
     return (
         <Panel className="mx-auto mt-16 max-w-[560px] text-center">

@@ -1,32 +1,54 @@
-// FRONTEND ONLY: no backend yet. "Create group", step 1 of 5 (/groups/new): name, description,
-// category, cover image, and whether the group is private or public.
-// Answers are kept by groupDraft.js; nothing is sent until the last step (createGroup in groups.api.js).
-// Steps 2–5 aren't built yet: Continue opens a placeholder for step 2.
+// "Create group", step 1 (/groups/new): name, description, category, cover image, and whether the group is
+// private or public. Private groups (verified Hosts only) belong to an institution or company, so they ask
+// for its name; public groups are always community groups. Answers are kept by groupDraft.js; nothing is
+// sent until the Rules step (CreateGroupRules, createGroup() in groups.api.js).
 
 import { useState } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { Building2, Lock, TriangleAlert, Users } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
+import FieldError from '../../../../components/ui/FieldError';
 import Input from '../../../../components/ui/Input';
+import { useAuth } from '../../../../hooks/useAuth';
 import { cn } from '../../../../lib/utils';
 import CoverPicker from '../../components/CoverPicker';
 import CreateGroupSteps from '../../components/CreateGroupSteps';
 import Panel from '../../components/Panel';
-import { basicsErrors, CATEGORIES, getCover, loadDraft, saveDraft, setCover } from './groupDraft';
+import {
+    basicsErrors,
+    CATEGORIES,
+    getCover,
+    LAUNCH_MEMBERS,
+    loadDraft,
+    saveDraft,
+    setCover,
+} from './groupDraft';
 
 const PRIVACY_OPTIONS = [
-    { id: 'private', title: 'Private', description: 'Invite code or link. Hidden from discovery.' },
-    { id: 'public', title: 'Public', description: 'Appears in discovery. Open or by approval.' },
+    {
+        id: 'public',
+        title: 'Public',
+        description: 'A community group. Listed in Explore once it has members.',
+        Icon: Users,
+    },
+    {
+        id: 'private',
+        title: 'Private',
+        description: 'For an institution or company. Invite code or link only.',
+        Icon: Building2,
+    },
 ];
 
 export default function CreateGroupBasics() {
     const navigate = useNavigate();
+    const { user } = useAuth();
+    const verifiedHost = user?.host_status === 'verified';
     const [draft, setDraft] = useState(loadDraft);
     const [cover, setCoverState] = useState(getCover);
     // Errors show after the first Continue, then update as the fields change.
     const [tried, setTried] = useState(false);
 
-    const errors = tried ? basicsErrors(draft) : {};
+    const errors = tried ? basicsErrors(draft, verifiedHost) : {};
 
     function change(update) {
         setDraft((current) => {
@@ -43,9 +65,9 @@ export default function CreateGroupBasics() {
 
     function next() {
         setTried(true);
-        if (Object.keys(basicsErrors(draft)).length > 0) return;
+        if (Object.keys(basicsErrors(draft, verifiedHost)).length > 0) return;
         saveDraft(draft);
-        navigate('/groups/new/access');
+        navigate('/groups/new/rules');
     }
 
     return (
@@ -61,13 +83,13 @@ export default function CreateGroupBasics() {
             <h1 className="mt-1 text-[32px] leading-tight text-ink">Create group</h1>
 
             <div className="mt-5">
-                <CreateGroupSteps current={0} />
+                <CreateGroupSteps current={0} privacy={draft.privacy} />
             </div>
 
-            <div className="mt-5 grid grid-cols-[1fr_400px] items-start gap-4">
+            <div className="mt-5 grid items-start gap-4 lg:grid-cols-[1fr_400px]">
                 <Panel
                     title="Basics"
-                    subtitle="Any Host can create a public group. Private groups are for verified institutions and organizations."
+                    subtitle="Anyone can start a public community group. Private groups are for verified Hosts of an institution or company."
                 >
                     <div className="mt-5 space-y-5">
                         <Input
@@ -75,14 +97,14 @@ export default function CreateGroupBasics() {
                             value={draft.name}
                             onChange={(event) => change({ name: event.target.value })}
                             error={errors.name}
-                            maxLength={80}
+                            maxLength={40}
                         />
                         <Input
                             label="Description"
                             value={draft.description}
                             onChange={(event) => change({ description: event.target.value })}
                             error={errors.description}
-                            maxLength={300}
+                            maxLength={1000}
                         />
                         <label className="block">
                             <span className="text-sm font-semibold text-ink">Category</span>
@@ -103,28 +125,83 @@ export default function CreateGroupBasics() {
                 <div className="space-y-4">
                     <Panel title="Type and access">
                         <div role="radiogroup" aria-label="Group type" className="mt-4 grid grid-cols-2 gap-3">
-                            {PRIVACY_OPTIONS.map((option) => {
-                                const selected = draft.privacy === option.id;
+                            {PRIVACY_OPTIONS.map(({ id, title, description, Icon }) => {
+                                const selected = draft.privacy === id;
+                                const locked = id === 'private' && !verifiedHost;
                                 return (
                                     <button
-                                        key={option.id}
+                                        key={id}
                                         type="button"
                                         role="radio"
                                         aria-checked={selected}
-                                        onClick={() => change({ privacy: option.id })}
+                                        aria-disabled={locked || undefined}
+                                        onClick={() => !locked && change({ privacy: id })}
                                         className={cn(
                                             'rounded-xl border p-3 text-left transition-colors',
                                             selected
                                                 ? 'border-accent bg-accent-soft'
                                                 : 'border-divider bg-white hover:border-line',
+                                            locked && 'cursor-not-allowed opacity-60 hover:border-divider',
                                         )}
                                     >
-                                        <span className="block text-sm font-semibold text-ink">{option.title}</span>
-                                        <span className="mt-0.5 block text-xs text-muted">{option.description}</span>
+                                        <span className="flex items-center gap-1.5 text-sm font-semibold text-ink">
+                                            {locked ? (
+                                                <Lock aria-hidden="true" className="size-4 text-muted" />
+                                            ) : (
+                                                <Icon aria-hidden="true" className="size-4 text-brand" />
+                                            )}
+                                            {title}
+                                        </span>
+                                        <span className="mt-1 block text-xs text-muted">{description}</span>
+                                        {locked && (
+                                            <span className="mt-1.5 block text-[11px] font-semibold text-[#B84A0F]">
+                                                Verified Hosts only
+                                            </span>
+                                        )}
                                     </button>
                                 );
                             })}
                         </div>
+                        {errors.privacy && <FieldError className="mt-2">{errors.privacy}</FieldError>}
+
+                        {draft.privacy === 'private' ? (
+                            <div className="mt-4">
+                                <Input
+                                    label="Institution or company name"
+                                    value={draft.organization}
+                                    onChange={(event) => change({ organization: event.target.value })}
+                                    error={errors.organization}
+                                    maxLength={120}
+                                    placeholder="e.g. ACLC College of Sta. Maria, Acme Corp."
+                                    hint="Shown under the group’s name on its banner and invites."
+                                />
+                            </div>
+                        ) : (
+                            <div className="mt-4 rounded-xl bg-brand-soft p-3 text-xs">
+                                <p className="font-semibold text-brand">Community group</p>
+                                <p className="mt-0.5 text-muted">
+                                    Public groups are community groups. They go live in Explore once{' '}
+                                    {LAUNCH_MEMBERS} members join with your invite link.
+                                </p>
+                            </div>
+                        )}
+
+                        {!verifiedHost && (
+                            <p className="mt-3 text-xs text-muted">
+                                Want a private group for your institution or company?{' '}
+                                {user?.host_status === 'pending' ? (
+                                    <Link to="/host-status" className="font-semibold text-brand hover:underline">
+                                        Your Host application is being reviewed
+                                    </Link>
+                                ) : (
+                                    <Link to="/host-application" className="font-semibold text-brand hover:underline">
+                                        Apply to be a verified Host
+                                    </Link>
+                                )}
+                                .
+                            </p>
+                        )}
+
                         <div className="mt-4 flex gap-2 rounded-xl bg-accent-soft p-3 text-xs">
                             <TriangleAlert aria-hidden="true" className="size-4 shrink-0 text-[#B84A0F]" />
                             <div>

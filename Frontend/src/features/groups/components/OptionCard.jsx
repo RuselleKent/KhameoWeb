@@ -1,4 +1,4 @@
-// FRONTEND ONLY: selectable card with a radio circle. No backend calls.
+// Selectable card with a radio circle.
 
 import { cn } from '../../../lib/utils';
 

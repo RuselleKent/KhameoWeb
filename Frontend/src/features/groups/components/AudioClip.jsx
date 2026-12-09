@@ -1,4 +1,5 @@
-// FRONTEND ONLY: recording bar with a play button and waveform. No real audio yet.
+// Recording bar with a play button and waveform. The audio streams from Khameo's AI service (the Brain);
+// until that player is connected, Play only switches the icon.
 
 import { Pause, Play } from 'lucide-react';
 import { cn } from '../../../lib/utils';
@@ -10,7 +11,6 @@ import { cn } from '../../../lib/utils';
 export default function AudioClip({ duration, seed, playing, onPlay, label = 'recording', className }) {
     return (
         <div className={cn('flex items-center gap-4 rounded-xl bg-canvas px-3 py-2.5', className)}>
-            {/* FRONTEND ONLY: play only changes the icon; there is no recording yet. */}
             <button
                 type="button"
                 onClick={onPlay}

@@ -1,6 +1,6 @@
 # Activities API contract
 
-Status: **built in Laravel** for the private group's **Primary Host**. Controllers in
+Status: **built in Laravel** for every private-group role (public groups: `docs/api-public-groups.md`). Controllers in
 `Backend/app/Http/Controllers/Groups` (`ActivityController`, `ActivityStatusController`, `ActivityMaterialController`,
 `ActivitySetupController`), models `Activity`, `ActivityMaterial`, `ActivitySubmission`, `ActivityTemplate`, services
 `ActivityService`, `ActivityProgress`, `SlideCounter`, tests in `Backend/tests/Feature/Groups/ActivitiesTest.php`.
@@ -9,8 +9,14 @@ The frontend calls them from `Frontend/src/features/groups/activities.api.js`.
 Recording a take, and the AI score, come from the Brain service (`docs/api-brain.md`). It fills
 `activity_submissions`; this API reads them. Until then, submissions come from the sample seeder.
 
-Conventions are the same as `docs/api-auth.md`. Every endpoint here is for the Primary Host only: other members
-get `403`, people outside the group `404`. Dates are ISO 8601 and stored in UTC.
+Conventions are the same as `docs/api-auth.md`. People outside the group get `404`. Dates are ISO 8601 and stored
+in UTC. Who sees what:
+
+- **Primary Host**: every activity and Unit; closes, cancels, publishes results, keeps templates.
+- **Co-Host**: activities for their Units; creates activities (published right away) when allowed; approves their
+  Coaches' activities. Can't close, cancel or publish.
+- **Coach**: activities for the Units they coach; creates activities that wait for approval (`state: pending`).
+- **Member**: `GET` only, with their own status (`docs/api-member-unit.md`).
 
 ## States
 
@@ -18,7 +24,9 @@ Worked out from the dates every time, so they never go stale:
 
 | State | When |
 |---|---|
-| `scheduled` | before `opens_at` (the only state where the activity can be edited) |
+| `draft` | a Coach's activity sent back with a note (`approval: changes_requested`) |
+| `pending` | a Coach's activity waiting for a Host (`approval: pending`) |
+| `scheduled` | before `opens_at` (it can be edited until it opens) |
 | `open` | from `opens_at` until `due_at` |
 | `locked` | after `due_at`, until every Unit's results are published |
 | `published` | every Unit's results are published |
@@ -105,11 +113,24 @@ The whole setup (same fields as the body, plus `material: { id, name, slides }`,
 - `POST …/activities/{activityId}/units/{unitId}/publish`: publishes one Unit's results once it's locked
   (`409` before). Its members see their final scores and the Unit leaderboard counts them.
 
+Also: `POST …/activities/publish-ready` (Primary Host) publishes every Unit result that's locked and fully graded →
+`{ "published": 2 }`. Publishing one Unit answers `409` while any of its submissions has no final score.
+
+## 6b. Approval
+
+- `POST …/activities/{activityId}/approve { note? }`: the Primary Host, or a Co-Host of all its Units → `{ id, state }`.
+- `POST …/activities/{activityId}/request-changes { note }`: sends it back to the Coach (`note` required).
+- `409` unless it's waiting for approval. The Coach edits it with `PUT` and it waits again.
+- The activity answers carry `approval`, `review_note`, `reviewed_by`, `created_by`, `mine` and
+  `can: { edit, manage, approve, grade }`.
+
 ## 7. Submissions
 
-`activity_submissions`: `activity_id`, `unit_id`, `group_member_id`, `attempt`, `status` (`processing`, `scored`,
-`failed`), `ai_score`, `final_score`, `graded_by`, `graded_at`, `submitted_at`. Brain writes the take and the AI score;
-the Coach or host sets `final_score` (the Coach's grading screen comes with the Coach role view).
+`activity_submissions`: `activity_id`, `unit_id` (null in public groups), `group_member_id`, `attempt`, `status`
+(`processing`, `scored`, `failed`), `ai_score`, `analysis` (the Brain's pillar and factor scores, transcript, delivery
+numbers, prompt and length), `final_score`, `scores`, `notes`, `feedback`, `graded_by`, `graded_at`,
+`feedback_by`, `feedback_at`, `submitted_at`. Brain writes the take and its analysis; grading is in
+`docs/api-grading.md`.
 
 ## 8. Templates
 

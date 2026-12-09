@@ -10,7 +10,7 @@ use Illuminate\Http\Resources\Json\JsonResource;
 
 /**
  * One activity on the Activities list (docs/api-activities.md section 1).
- * Load `units` first; `$progress` is this activity's numbers per Unit from ActivityProgress.
+ * Load `units` and `creator` first; `$progress` is this activity's numbers per Unit from ActivityProgress.
  *
  * @mixin Activity
  */
@@ -30,6 +30,10 @@ class ActivityCardResource extends JsonResource
             'state' => $this->state(),
             'type' => $this->typeLabel(),
             'delivery_method' => $this->delivery_method,
+            'approval' => $this->approval,
+            'review_note' => $this->review_note,
+            'created_by' => $this->creator?->name,
+            'mine' => $this->created_by === $request->user()?->id,
             'opens_at' => $this->opens_at->toIso8601String(),
             'due_at' => $this->due_at->toIso8601String(),
             'units' => $this->units->map(fn (Unit $unit) => [

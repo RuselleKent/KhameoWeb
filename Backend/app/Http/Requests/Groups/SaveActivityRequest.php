@@ -26,6 +26,10 @@ class SaveActivityRequest extends FormRequest
     {
         /** @var Group $group */
         $group = $this->route('group');
+
+        if ($group->isPublic()) {
+            return $this->publicRules($group);
+        }
         $guided = $this->input('delivery_method') === Activity::METHOD_GUIDED;
         $hostMaterial = $guided && $this->input('material_provider') === Activity::PROVIDER_HOST;
         $scheduled = $this->input('release') === 'scheduled';
@@ -98,14 +102,40 @@ class SaveActivityRequest extends FormRequest
             'unit_ids.required' => 'Pick at least one Unit.',
             'material_id.required' => 'Upload the activity material.',
             'questions.required' => 'Add at least one question.',
+            'questions.*.required' => 'Write the question or remove it.',
+            'slot_count.max' => 'Slots can’t be more than half the group’s members.',
             'opens_at.after' => 'The release time has to be in the future.',
             'due_at.after' => 'The due date has to be after the release.',
+        ];
+    }
+
+    /**
+     * A public group's activity (docs/api-public-groups.md section 2): 1–3 questions, think and answer time,
+     * attempts, slots (up to half the group) and the due date. `send` false keeps it as a draft.
+     */
+    private function publicRules(Group $group): array
+    {
+        return [
+            'title' => ['required', 'string', 'max:60'],
+            'questions' => ['required', 'array', 'min:1', 'max:'.Activity::MAX_QUESTIONS],
+            'questions.*' => ['required', 'string', 'max:150'],
+            'think_seconds' => ['required', 'integer', Rule::in(Activity::THINK_SECONDS)],
+            'answer_seconds' => ['required', 'integer', Rule::in(Activity::ANSWER_SECONDS)],
+            'attempts' => ['required', 'integer', 'between:1,'.Activity::MAX_ATTEMPTS],
+            'slot_count' => ['required', 'integer', 'min:1', 'max:'.$group->maxSlots()],
+            'waitlist_enabled' => ['required', 'boolean'],
+            'due_at' => ['required', 'date', 'after:now'],
+            'send' => ['required', 'boolean'],
         ];
     }
 
     /** Criteria add up to 100%, and each pillar's scored factors add up to 100%. */
     public function after(): array
     {
+        if ($this->route('group')->isPublic()) {
+            return [];
+        }
+
         return [
             function (Validator $validator) {
                 $pillars = $this->input('criteria.pillars');

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Groups;
 
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Groups\JoinGroupRequest;
+use App\Models\GroupJoinRequest;
 use App\Services\GroupMembershipService;
 use Illuminate\Http\JsonResponse;
 
@@ -31,9 +32,9 @@ class JoinGroupController extends Controller
             'member_count' => $group->members_count,
             'primary_host' => $group->primaryHostMembership?->user->name,
             'unit' => $unit ? ['id' => $unit->id, 'name' => $unit->name] : null,
-            'join_as' => $unit ? 'member' : 'staff',
-            'join_mode' => 'approval',
-            'logo_url' => null,
+            'join_as' => $unit || $group->isPublic() ? 'member' : 'staff',
+            'join_mode' => $unit && ! $group->setting('unit_links_need_approval') ? 'open' : 'approval',
+            'logo_url' => $group->imageUrl('logo'),
             'is_member' => $group->membershipOf($user) !== null,
             'has_pending_request' => $group->joinRequests()->pending()->where('user_id', $user->id)->exists(),
         ]);
@@ -48,8 +49,10 @@ class JoinGroupController extends Controller
             return response()->json(['status' => 'member', 'group_id' => $group->id]);
         }
 
-        $this->memberships->requestToJoin($request->user(), $group, $unit);
+        $joinRequest = $this->memberships->requestToJoin($request->user(), $group, $unit, $request->validated('message'));
 
-        return response()->json(['status' => 'requested', 'group_id' => $group->id], 201);
+        $status = $joinRequest->status === GroupJoinRequest::STATUS_APPROVED ? 'member' : 'requested';
+
+        return response()->json(['status' => $status, 'group_id' => $group->id], 201);
     }
 }

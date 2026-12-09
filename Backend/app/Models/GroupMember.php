@@ -6,6 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * One person's place in one group: their role there and whether they're active (docs/api-groups.md).
@@ -46,6 +47,7 @@ class GroupMember extends Model
     {
         return [
             'joined_at' => 'immutable_datetime',
+            'welcome_agreed_at' => 'immutable_datetime',
         ];
     }
 
@@ -63,6 +65,12 @@ class GroupMember extends Model
     public function units(): BelongsToMany
     {
         return $this->belongsToMany(Unit::class, 'unit_members')->withTimestamps();
+    }
+
+    /** Public groups: the activities this person joined (a slot or a waitlist place). */
+    public function activitySlots(): HasMany
+    {
+        return $this->hasMany(ActivitySlot::class);
     }
 
     /** Only memberships that aren't suspended. */

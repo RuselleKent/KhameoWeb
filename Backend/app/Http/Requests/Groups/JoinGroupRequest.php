@@ -18,6 +18,7 @@ class JoinGroupRequest extends FormRequest
     {
         return [
             'code' => ['required', 'string', 'max:32'],
+            'message' => ['nullable', 'string', 'max:300'],
         ];
     }
 }

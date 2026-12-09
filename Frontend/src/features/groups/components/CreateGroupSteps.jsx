@@ -1,14 +1,20 @@
-// FRONTEND ONLY: no backend yet. The five-step bar at the top of "Create group".
+// The step bar at the top of "Create group": Basics and Rules, then Launch for a public group
+// (it needs 20 members before it's listed in Explore).
 
 import { cn } from '../../../lib/utils';
 
-const CREATE_GROUP_STEPS = ['Basics', 'Type and access', 'Rules', 'Default settings', 'Coaches'];
+const STEPS = {
+    private: ['Basics', 'Rules'],
+    public: ['Basics', 'Rules', 'Launch'],
+};
 
-/** `current` is the 0-based step being shown. */
-export default function CreateGroupSteps({ current }) {
+/** `current` is the 0-based step being shown; `privacy` picks the steps. */
+export default function CreateGroupSteps({ current, privacy = 'public' }) {
+    const steps = STEPS[privacy] ?? STEPS.public;
+
     return (
-        <ol className="grid grid-cols-5 gap-3">
-            {CREATE_GROUP_STEPS.map((label, index) => (
+        <ol className={cn('grid gap-3', steps.length === 3 ? 'grid-cols-3' : 'grid-cols-2')}>
+            {steps.map((label, index) => (
                 <li key={label} aria-current={index === current ? 'step' : undefined}>
                     <span
                         className={cn(

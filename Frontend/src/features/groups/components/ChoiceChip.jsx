@@ -1,4 +1,4 @@
-// FRONTEND ONLY: pill-shaped option button. No backend calls.
+// Pill-shaped option button.
 
 import { cn } from '../../../lib/utils';
 

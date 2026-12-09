@@ -14,7 +14,18 @@ const fieldClass =
     'h-11 rounded-xl border border-divider bg-white px-3 text-sm text-ink outline-none focus:border-brand';
 
 /** A summary of the setup on the left, and how to release it on the right. */
-export default function ReviewStep({ activity, change, onEdit, onFinish, units: groupUnits, saving, saveError, editing }) {
+export default function ReviewStep({
+    activity,
+    change,
+    onEdit,
+    onFinish,
+    units: groupUnits,
+    saving,
+    saveError,
+    editing,
+    needsApproval,
+    canSaveTemplate,
+}) {
     const { schedule, delivery, content } = activity;
     const units = groupUnits.filter((unit) => activity.unitIds.includes(unit.id));
     const memberTotal = units.reduce((total, unit) => total + unit.memberCount, 0);
@@ -75,6 +86,7 @@ export default function ReviewStep({ activity, change, onEdit, onFinish, units: 
             </Panel>
 
             <div>
+                {canSaveTemplate && (
                 <div className="mb-3 flex items-center gap-3 text-sm text-ink">
                     <Toggle
                         checked={activity.saveAsTemplate}
@@ -83,6 +95,7 @@ export default function ReviewStep({ activity, change, onEdit, onFinish, units: 
                     />
                     Save as template · the original never changes when others use a copy
                 </div>
+                )}
 
                 <Panel title="Publish now or schedule the release?">
                     <div role="radiogroup" className="mt-3 flex flex-col gap-3">
@@ -141,7 +154,13 @@ export default function ReviewStep({ activity, change, onEdit, onFinish, units: 
                     {saveError && <FieldError className="mt-4">{saveError}</FieldError>}
 
                     <Button size="block" className="mt-5" onClick={onFinish} loading={saving} loadingText="Saving…">
-                        {editing ? 'Save changes' : scheduled ? 'Schedule release' : 'Publish now'}
+                        {needsApproval
+                            ? 'Send for approval'
+                            : editing
+                              ? 'Save changes'
+                              : scheduled
+                                ? 'Schedule release'
+                                : 'Publish now'}
                     </Button>
                 </Panel>
             </div>

@@ -1,11 +1,13 @@
-// FRONTEND ONLY: no backend yet (uploads and AI questions in setup.api.js answer from sample data).
+// FRONTEND ONLY: no backend yet (uploads go to your local Brain, AI questions answer from sample data; see setup.api.js).
 // Solo Practice setup step 4 (/practice/new/setup/content):
 // - Visual outlines and Memorized script: first the upload screen (drop area and what happens next).
 //   Once a file is in, the file bar sits on top and the section editor uses the full width below it.
 //   "Change file" asks first, then clears the file and its sections and goes back to the upload screen.
+//   If the AI was down, the upload is split by rules and a notice above the editor says to check the sections.
 // - Practice question: a topic, AI-written questions and your own.
 
 import { useOutletContext } from 'react-router-dom';
+import Alert from '../../../../components/ui/Alert';
 import QuestionsEditor from '../content/QuestionsEditor';
 import SectionEditor from '../content/SectionEditor';
 import UploadedFile from '../content/UploadedFile';
@@ -38,6 +40,7 @@ export default function ContentStep() {
                         slides: toLookup(result.slides),
                         sections: result.sections,
                         removed: emptyRemoved(),
+                        notices: result.warnings ?? [],
                     })
                 }
             />
@@ -48,8 +51,29 @@ export default function ContentStep() {
         <div className="space-y-4">
             <UploadedFile
                 file={file}
-                onChange={() => setContent({ file: null, slides: {}, sections: [], removed: emptyRemoved() })}
+                onChange={() =>
+                    setContent({ file: null, slides: {}, sections: [], removed: emptyRemoved(), notices: [] })
+                }
             />
+            {(content.notices ?? []).map((notice) => (
+                <Alert
+                    key={notice.code}
+                    variant="warning"
+                    actions={
+                        <button
+                            type="button"
+                            onClick={() =>
+                                setContent({ notices: content.notices.filter((item) => item.code !== notice.code) })
+                            }
+                            className="text-sm font-semibold text-ink underline underline-offset-2"
+                        >
+                            Got it
+                        </button>
+                    }
+                >
+                    {notice.message}
+                </Alert>
+            ))}
             <SectionEditor
                 // A new upload starts the editor (and its undo history) again.
                 key={file.id}

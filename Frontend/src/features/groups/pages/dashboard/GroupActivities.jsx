@@ -1,5 +1,6 @@
-// Activities (/groups/:groupId/activities) for the Primary Host: progress per Unit, then every activity,
-// from getActivities() in activities.api.js (docs/api-activities.md section 1).
+// Activities (/groups/:groupId/activities) for the Primary Host, a Co-Host and a Coach of a private group:
+// progress per Unit, then the activities, from getActivities() in activities.api.js (docs/api-activities.md).
+// Co-Hosts and Coaches see only their Units. A Coach's new activities wait for a Host's approval.
 
 import { useCallback, useState } from 'react';
 import { Search } from 'lucide-react';
@@ -28,6 +29,8 @@ export default function GroupActivities() {
     const { data, loading, error, reload } = useLoad(load);
 
     const base = `/groups/${group.id}`;
+    const isPrimary = group.role === 'host';
+    const canCreate = Boolean(group.permissions.create_activities);
 
     if (loading) {
         return <div role="status" aria-label="Loading" className="h-[420px] animate-pulse rounded-card bg-divider/60" />;
@@ -53,8 +56,14 @@ export default function GroupActivities() {
 
     return (
         <>
-            <h2 className="text-2xl leading-tight text-ink">Activity progress by unit</h2>
-            <p className="mt-1 text-xs text-muted">Oversee every unit. Open its activities or manage its members and requests.</p>
+            <h2 className="text-2xl leading-tight text-ink">{isPrimary ? 'Activity progress by unit' : 'Your Units’ activities'}</h2>
+            <p className="mt-1 text-xs text-muted">
+                {isPrimary
+                    ? 'Oversee every unit. Open its activities or manage its members and requests.'
+                    : group.role === 'coach'
+                      ? 'Activities in the Units you coach. Activities you create wait for a Co-Host or the Primary Host to approve them.'
+                      : 'Activities in the Units you supervise. Activities you create are published right away.'}
+            </p>
 
             {data.units.length > 0 ? (
                 <div className="mt-4 grid grid-cols-3 gap-4">
@@ -84,7 +93,7 @@ export default function GroupActivities() {
                 </div>
             ) : (
                 <p className="mt-4 rounded-card border border-dashed border-line bg-white px-6 py-8 text-center text-sm text-muted">
-                    No Units yet. Create one on the Units tab, then give it activities.
+                    {isPrimary ? 'No Units yet. Create one on the Units tab, then give it activities.' : 'You aren’t assigned to a Unit yet. Ask the Primary Host.'}
                 </p>
             )}
 
@@ -140,10 +149,14 @@ export default function GroupActivities() {
             {data.activities.length === 0 ? (
                 <div className="mt-4 rounded-card border border-dashed border-line bg-white px-6 py-12 text-center">
                     <p className="text-sm font-semibold text-ink">No activities yet</p>
-                    <p className="mt-1 text-sm text-muted">Create one and give it to one or more Units.</p>
-                    <Button to={`${base}/activities/new`} size="sm" className="mt-4">
-                        New activity
-                    </Button>
+                    <p className="mt-1 text-sm text-muted">
+                        {canCreate ? 'Create one and give it to one or more Units.' : 'Activities for your Units show up here.'}
+                    </p>
+                    {canCreate && (
+                        <Button to={`${base}/activities/new`} size="sm" className="mt-4">
+                            New activity
+                        </Button>
+                    )}
                 </div>
             ) : activities.length > 0 ? (
                 <div className="mt-4 grid grid-cols-3 gap-4">
@@ -154,14 +167,15 @@ export default function GroupActivities() {
                                 ...activity,
                                 ...activityBar(activity),
                                 date: activityDateLine(activity),
-                                subtitle: activity.units.map((item) => item.name).join(', '),
+                                subtitle: [
+                                    activity.units.map((item) => item.name).join(', '),
+                                    activity.mine && !isPrimary ? 'created by you' : null,
+                                ]
+                                    .filter(Boolean)
+                                    .join(' · '),
                                 progressText: activityProgressText(activity),
                             }}
-                            action={
-                                activity.state === 'scheduled'
-                                    ? { label: 'Edit', to: `${base}/activities/${activity.id}/setup` }
-                                    : { label: 'View', to: `${base}/activities/${activity.id}` }
-                            }
+                            action={cardAction(activity, base, isPrimary)}
                         />
                     ))}
                 </div>
@@ -172,4 +186,12 @@ export default function GroupActivities() {
             )}
         </>
     );
+}
+
+/** Edit (yours, before it opens), Review (a Coach's, for Hosts), or View. */
+function cardAction(activity, base, isPrimary) {
+    const editable = ['scheduled', 'draft', 'pending'].includes(activity.state) && (isPrimary || activity.mine);
+    if (activity.state === 'pending' && !activity.mine) return { label: 'Review', to: `${base}/activities/${activity.id}`, variant: 'primary' };
+    if (editable) return { label: 'Edit', to: `${base}/activities/${activity.id}/setup` };
+    return { label: 'View', to: `${base}/activities/${activity.id}` };
 }

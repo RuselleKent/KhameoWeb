@@ -7,8 +7,8 @@ use App\Http\Requests\Groups\StoreActivityMaterialRequest;
 use App\Models\ActivityMaterial;
 use App\Models\Group;
 use App\Services\SlideCounter;
+use App\Support\GroupViewer;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -20,7 +20,7 @@ class ActivityMaterialController extends Controller
     /** POST /api/groups/{group}/activity-materials (multipart: file) */
     public function store(StoreActivityMaterialRequest $request, Group $group, SlideCounter $slides): JsonResponse
     {
-        Gate::authorize('manage', $group);
+        GroupViewer::for($group, $request->user())->authorize('create_activities', 'The Primary Host hasn’t let you create activities.');
 
         $file = $request->file('file');
         $path = $file->store("activity-materials/{$group->id}", ActivityMaterial::DISK);

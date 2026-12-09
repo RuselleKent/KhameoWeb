@@ -1,4 +1,6 @@
-// A private group's activities for its Primary Host (docs/api-activities.md). Built in Laravel.
+// A private group's activities (docs/api-activities.md). Built in Laravel. The Primary Host sees every Unit;
+// Co-Hosts and Coaches their own Units (a Coach's new activities wait for approval); Members their Unit's
+// activities with their own status. Public groups use public.api.js.
 // Recording a take and the AI score come from the Brain service (docs/api-brain.md).
 
 import api from '../../lib/api';
@@ -16,7 +18,7 @@ export async function getActivities(groupId) {
     return data;
 }
 
-/** GET /api/groups/{id}/activity-setup → { group: { id, name }, units: [...], templates: [{ id, title, created_at }] } */
+/** GET /api/groups/{id}/activity-setup → { group: { id, name }, units: [...], templates: [{ id, title, created_at }], needs_approval } */
 export async function getActivitySetup(groupId) {
     const { data } = await api.get(`/api/groups/${groupId}/activity-setup`);
     return data;
@@ -76,6 +78,18 @@ export async function cancelActivity(groupId, activityId) {
 /** POST …/units/{unitId}/publish → 204. Publishes one Unit's results once the activity locks. */
 export async function publishUnitResults(groupId, activityId, unitId) {
     await api.post(`/api/groups/${groupId}/activities/${activityId}/units/${unitId}/publish`);
+}
+
+/** POST …/approve { note? } → { id, state }. A Host approves a Coach's activity. */
+export async function approveActivity(groupId, activityId, note = null) {
+    const { data } = await api.post(`/api/groups/${groupId}/activities/${activityId}/approve`, { note });
+    return data;
+}
+
+/** POST …/request-changes { note } → { id, state }. Sends a Coach's activity back. 422 errors.note. */
+export async function requestActivityChanges(groupId, activityId, note) {
+    const { data } = await api.post(`/api/groups/${groupId}/activities/${activityId}/request-changes`, { note });
+    return data;
 }
 
 // ---- Wizard state ⇄ API --------------------------------------------------------

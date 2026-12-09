@@ -44,7 +44,14 @@ import HostReadyPage from '../features/onboarding/pages/host/ReadyPage';
 import HomePage from '../features/home/pages/HomePage';
 import LibraryPage from '../features/library/pages/LibraryPage';
 import AnalyticsPage from '../features/analytics/pages/AnalyticsPage';
+import MyProfilePage from '../features/profile/pages/ProfilePage';
 import PracticeHome from '../features/practice/pages/PracticeHome';
+import PracticeMicCheck from '../features/practice/pages/PracticeMicCheck';
+import PracticeEvaluating from '../features/practice/pages/PracticeEvaluating';
+import PracticePartReport from '../features/practice/pages/PracticePartReport';
+import PracticeRecord from '../features/practice/pages/PracticeRecord';
+import PracticeReport from '../features/practice/pages/PracticeReport';
+import PracticeSaved from '../features/practice/pages/PracticeSaved';
 import PracticeSetupLayout from '../features/practice/setup/SetupLayout';
 import PracticeBasicsStep from '../features/practice/setup/steps/BasicsStep';
 import PracticeContentStep from '../features/practice/setup/steps/ContentStep';
@@ -68,6 +75,8 @@ import ComingSoonPage from '../components/layout/ComingSoonPage';
 import GroupsPage from '../features/groups/pages/GroupsPage';
 import GroupLayout from '../features/groups/components/GroupLayout';
 import CreateGroupBasics from '../features/groups/pages/create/CreateGroupBasics';
+import CreateGroupRules from '../features/groups/pages/create/CreateGroupRules';
+import GroupLaunch from '../features/groups/pages/create/GroupLaunch';
 import GroupHome from '../features/groups/pages/dashboard/GroupHome';
 import MembersAndHosts from '../features/groups/pages/dashboard/MembersAndHosts';
 import GroupUnits from '../features/groups/pages/dashboard/GroupUnits';
@@ -79,13 +88,12 @@ import UnitDetail from '../features/groups/pages/dashboard/UnitDetail';
 import CreateActivity from '../features/groups/pages/activity/CreateActivity';
 import HostActivityDetail from '../features/groups/pages/dashboard/HostActivityDetail';
 import GroupFeed from '../features/groups/pages/member/GroupFeed';
+import MemberActivities from '../features/groups/pages/member/MemberActivities';
 import MySubmissions from '../features/groups/pages/member/MySubmissions';
 import SubmissionDetail from '../features/groups/pages/member/SubmissionDetail';
 import RoleSwitch from '../features/groups/components/RoleSwitch';
 import CoHostUnits from '../features/groups/pages/dashboard/CoHostUnits';
-import CoHostActivities from '../features/groups/pages/dashboard/CoHostActivities';
-import CoHostAnnouncements from '../features/groups/pages/dashboard/CoHostAnnouncements';
-import CoachActivities from '../features/groups/pages/coach/CoachActivities';
+import StaffMembers from '../features/groups/pages/dashboard/StaffMembers';
 import EvaluateSubmission from '../features/groups/pages/coach/EvaluateSubmission';
 import UnitActivities from '../features/groups/pages/member/UnitActivities';
 import UnitActivityDetail from '../features/groups/pages/member/UnitActivityDetail';
@@ -264,16 +272,21 @@ export const router = createBrowserRouter([
                 children: [
                   { path: 'home', element: <HomePage /> },
                   { path: 'groups', element: <GroupsPage /> },
-                  // "Create group" step 1. Steps 2–5 aren't built yet; step 2 is a placeholder for now.
+                  // "Create group": basics, then rules (which creates it), then launch for a public group.
                   { path: 'groups/new', element: <CreateGroupBasics /> },
-                  { path: 'groups/new/access', element: <ComingSoonPage title="Create group · Type and access" /> },
+                  { path: 'groups/new/rules', element: <CreateGroupRules /> },
+                  // A public group's launch requirements: 20 members before it's listed in Explore.
+                  // Outside GroupLayout so it reads as the last step of "Create group".
+                  { path: 'groups/:groupId/launch', element: <GroupLaunch /> },
                   // The Groups page with the "Join a group" pop-up open (invite links can add ?code=).
                   { path: 'groups/join', element: <GroupsPage joining /> },
+                  // The Groups page on its Explore tab: public groups you can ask to join.
+                  { path: 'groups/explore', element: <GroupsPage exploring /> },
                   // "New activity" wizard. Outside GroupLayout so it has no banner or tabs.
                   { path: 'groups/:groupId/activities/new', element: <CreateActivity /> },
                   // The same wizard, editing a scheduled activity.
                   { path: 'groups/:groupId/activities/:activityId/setup', element: <CreateActivity /> },
-                  // A Coach grading one submission. Also outside GroupLayout (full-width page, own breadcrumb).
+                  // Grading one submission (Coach, Co-Host or Primary Host). Also outside GroupLayout (full width, own breadcrumb).
                   { path: 'groups/:groupId/review/:submissionId', element: <EvaluateSubmission /> },
                   // One group's dashboard: GroupLayout shows the banner and tabs, each tab is its own page.
                   {
@@ -287,6 +300,8 @@ export const router = createBrowserRouter([
                         element: (
                           <RoleSwitch
                             host={<MembersAndHosts />}
+                            cohost={<StaffMembers />}
+                            coach={<StaffMembers />}
                             publicHost={<PublicHostMembers />}
                             publicCohost={<PublicHostMembers viewOnly />}
                             publicCoach={<PublicCoachMembers />}
@@ -318,9 +333,10 @@ export const router = createBrowserRouter([
                         element: (
                           <RoleSwitch
                             host={<GroupActivities />}
-                            cohost={<CoHostActivities />}
-                            coach={<CoachActivities />}
+                            cohost={<GroupActivities />}
+                            coach={<GroupActivities />}
                             unitMember={<UnitActivities />}
+                            member={<MemberActivities />}
                             publicHost={<PublicHostActivities />}
                             publicCohost={<PublicHostActivities />}
                             publicCoach={<PublicCoachActivities />}
@@ -335,19 +351,20 @@ export const router = createBrowserRouter([
                         element: <PublicActivityEditor />,
                         handle: { crumb: 'Activities' },
                       },
-                      // One activity: the Primary Host's page, or a private-group Member's (each sets "Activities / <title>").
+                      // One activity: the staff's page or a private-group Member's (each sets "Activities / <title>").
+                      // In a public group an activity opens on its slot board.
                       {
                         path: 'activities/:activityId',
                         element: (
                           <RoleSwitch
                             host={<HostActivityDetail />}
-                            cohost={<UnitActivityDetail />}
-                            coach={<UnitActivityDetail />}
+                            cohost={<HostActivityDetail />}
+                            coach={<HostActivityDetail />}
                             unitMember={<UnitActivityDetail />}
-                            member={<UnitActivityDetail />}
-                            publicHost={<UnitActivityDetail />}
-                            publicCohost={<UnitActivityDetail />}
-                            publicCoach={<UnitActivityDetail />}
+                            member={<MemberActivities />}
+                            publicHost={<PublicHostActivitySlots />}
+                            publicCohost={<PublicHostActivitySlots />}
+                            publicCoach={<PublicHostActivitySlots />}
                           />
                         ),
                         handle: { crumb: 'Activities' },
@@ -368,7 +385,8 @@ export const router = createBrowserRouter([
                         element: (
                           <RoleSwitch
                             host={<GroupAnnouncements />}
-                            cohost={<CoHostAnnouncements />}
+                            cohost={<GroupAnnouncements />}
+                            coach={<UnitAnnouncements />}
                             unitMember={<UnitAnnouncements />}
                           />
                         ),
@@ -378,7 +396,15 @@ export const router = createBrowserRouter([
                       { path: 'progress', element: <UnitProgress />, handle: { crumb: 'My progress' } },
                       {
                         path: 'analytics',
-                        element: <RoleSwitch host={<GroupAnalytics />} publicHost={<PublicHostAnalytics />} />,
+                        element: (
+                          <RoleSwitch
+                            host={<GroupAnalytics />}
+                            cohost={<GroupAnalytics />}
+                            coach={<GroupAnalytics />}
+                            publicHost={<PublicHostAnalytics />}
+                            publicCohost={<PublicHostAnalytics />}
+                          />
+                        ),
                         handle: { crumb: 'Analytics' },
                       },
                       {
@@ -427,14 +453,22 @@ export const router = createBrowserRouter([
                       { path: 'review', element: <PracticeReviewStep /> },
                     ],
                   },
-                  // FRONTEND ONLY: not built yet. The microphone test after "Start now", new and edited templates,
-                  // the full history, comparing two attempts, and one session's report.
-                  { path: 'practice/:sessionId/mic-check', element: <ComingSoonPage title="Microphone test" /> },
+                  // The microphone test after "Start now" (also /practice/demo-visual/mic-check, -memorized, -question).
+                  // "Practice again" on a report opens it with "Focus your next rehearsal" from that report.
+                  { path: 'practice/:sessionId/mic-check', element: <PracticeMicCheck /> },
+                  // The recording room after "Start recording" (Visual outlines, Memorized script or Practice question).
+                  { path: 'practice/:sessionId/record', element: <PracticeRecord /> },
+                  // After "Finish": Recording saved (preview, send or discard), Evaluating (or failed), then the
+                  // report: overall, and one page per section or question (:part is 1, 2, 3…).
+                  { path: 'practice/:sessionId/saved', element: <PracticeSaved /> },
+                  { path: 'practice/:sessionId/evaluating', element: <PracticeEvaluating /> },
+                  { path: 'practice/:sessionId/report', element: <PracticeReport /> },
+                  { path: 'practice/:sessionId/report/:part', element: <PracticePartReport /> },
+                  // FRONTEND ONLY: not built yet. New and edited templates, the full history, and comparing two attempts.
                   { path: 'practice/templates/new', element: <ComingSoonPage title="New template" /> },
                   { path: 'practice/templates/:templateId/edit', element: <ComingSoonPage title="Edit template" /> },
                   { path: 'practice/history', element: <ComingSoonPage title="Practice history" /> },
                   { path: 'practice/compare', element: <ComingSoonPage title="Compare attempts" /> },
-                  { path: 'practice/:sessionId/report', element: <ComingSoonPage title="Session report" /> },
                   { path: 'library', element: <LibraryPage /> },
                   // FRONTEND ONLY: not built yet. Archived sessions, and one session's report
                   // (?tab=transcript, listen or compare picks the part to open).
@@ -465,6 +499,10 @@ export const router = createBrowserRouter([
                   { path: 'rehearsal/:sessionId/live', element: <ComingSoonPage title="Rehearsal room" /> },
                   // Personal analytics (?range=7d|30d|all&source=…). Group results stay in each group's Analytics tab.
                   { path: 'analytics', element: <AnalyticsPage /> },
+                  { path: 'analytics', element: <ComingSoonPage title="Analytics" /> },
+                  // Your profile, from the profile card at the top right: photo, names, bio and leaderboard medals.
+                  // Editing it stays in Settings.
+                  { path: 'profile', element: <MyProfilePage /> },
                   // Account settings: SettingsLayout shows the title, menu and account summary; each section is its own page.
                   {
                     path: 'settings',

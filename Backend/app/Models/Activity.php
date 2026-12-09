@@ -24,6 +24,20 @@ class Activity extends Model
 
     public const STATE_CANCELLED = 'cancelled';
 
+    /** Not live yet: a Coach's draft, or one sent back with a note. */
+    public const STATE_DRAFT = 'draft';
+
+    /** Written by a Coach and waiting for a Host to approve (private) or publish (public). */
+    public const STATE_PENDING = 'pending';
+
+    public const APPROVAL_APPROVED = 'approved';
+
+    public const APPROVAL_DRAFT = 'draft';
+
+    public const APPROVAL_PENDING = 'pending';
+
+    public const APPROVAL_CHANGES_REQUESTED = 'changes_requested';
+
     public const METHOD_GUIDED = 'guided';
 
     public const METHOD_PRACTICE = 'practice';
@@ -42,6 +56,22 @@ class Activity extends Model
 
     public const NOTIFY_OPTIONS = ['10 minutes before', '30 minutes before', '1 hour before', '1 day before'];
 
+    /** Public groups: how long members get to think and to answer each question, in seconds. */
+    public const THINK_SECONDS = [0, 10, 15, 30];
+
+    public const ANSWER_SECONDS = [30, 60, 120, 180, 300];
+
+    /** Public groups: questions per activity. */
+    public const MAX_QUESTIONS = 3;
+
+    /** Public groups: slots a new activity starts with when the group uses default slots. */
+    public const DEFAULT_SLOTS = 12;
+
+    protected $attributes = [
+        'approval' => self::APPROVAL_APPROVED,
+        'waitlist_enabled' => true,
+    ];
+
     protected $fillable = [
         'title',
         'instructions',
@@ -58,6 +88,10 @@ class Activity extends Model
         'due_at',
         'attempts',
         'notify',
+        'slot_count',
+        'waitlist_enabled',
+        'think_seconds',
+        'answer_seconds',
     ];
 
     protected function casts(): array
@@ -70,6 +104,9 @@ class Activity extends Model
             'opens_at' => 'immutable_datetime',
             'due_at' => 'immutable_datetime',
             'cancelled_at' => 'immutable_datetime',
+            'reviewed_at' => 'immutable_datetime',
+            'results_published_at' => 'immutable_datetime',
+            'waitlist_enabled' => 'boolean',
         ];
     }
 
@@ -94,9 +131,37 @@ class Activity extends Model
         return $this->belongsToMany(Unit::class)->withPivot('results_published_at')->withTimestamps()->orderBy('units.id');
     }
 
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
+    }
+
     public function submissions(): HasMany
     {
         return $this->hasMany(ActivitySubmission::class);
+    }
+
+    /** Public groups: everyone who joined, holding a slot or on the waitlist. */
+    public function slots(): HasMany
+    {
+        return $this->hasMany(ActivitySlot::class);
+    }
+
+    /** Public groups: people who asked to be told when it opens. */
+    public function watchers(): BelongsToMany
+    {
+        return $this->belongsToMany(User::class, 'activity_watchers')->withTimestamps();
+    }
+
+    /** Activities members can see: approved by a Host. */
+    public function scopeLive(Builder $query): void
+    {
+        $query->where('approval', self::APPROVAL_APPROVED);
+    }
+
+    public function isLive(): bool
+    {
+        return $this->approval === self::APPROVAL_APPROVED;
     }
 
     /** Activities that haven't been cancelled. */
@@ -117,12 +182,24 @@ class Activity extends Model
             return self::STATE_CANCELLED;
         }
 
+        if ($this->approval === self::APPROVAL_PENDING) {
+            return self::STATE_PENDING;
+        }
+
+        if (! $this->isLive()) {
+            return self::STATE_DRAFT;
+        }
+
         if ($this->opens_at->isFuture()) {
             return self::STATE_SCHEDULED;
         }
 
         if ($this->due_at->isFuture()) {
             return self::STATE_OPEN;
+        }
+
+        if ($this->slot_count !== null) {
+            return $this->results_published_at ? self::STATE_PUBLISHED : self::STATE_LOCKED;
         }
 
         $units = $this->relationLoaded('units') ? $this->units : $this->units()->get();
@@ -132,15 +209,30 @@ class Activity extends Model
             : self::STATE_LOCKED;
     }
 
-    /** Everything can still be changed before it opens. */
+    /** Everything can still be changed before it opens (or while it's a draft or waiting for review). */
     public function isEditable(): bool
     {
-        return $this->state() === self::STATE_SCHEDULED;
+        return in_array($this->state(), [self::STATE_SCHEDULED, self::STATE_DRAFT, self::STATE_PENDING], true);
     }
 
-    /** "Guided · Visual", "Guided · Memorized" or "Practice question". */
+    /** Public-group activities have slots; private ones go to Units. */
+    public function hasSlots(): bool
+    {
+        return $this->slot_count !== null;
+    }
+
+    /**
+     * "Guided · Visual", "Guided · Memorized" or "Practice question"; in a public group
+     * "Question · 1 prompt" or "Question · 3 questions".
+     */
     public function typeLabel(): string
     {
+        if ($this->hasSlots()) {
+            $count = count($this->questions ?? []);
+
+            return $count > 1 ? "Question · {$count} questions" : 'Question · 1 prompt';
+        }
+
         if ($this->delivery_method === self::METHOD_PRACTICE) {
             return 'Practice question';
         }

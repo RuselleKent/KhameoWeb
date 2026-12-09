@@ -1,4 +1,4 @@
-// FRONTEND ONLY: first tab of a group. No backend calls.
+// The first tab of a group: a different page for each role (GroupHome picks).
 
 import { useEffect } from 'react';
 import { useOutletContext } from 'react-router-dom';

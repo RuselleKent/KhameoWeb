@@ -1,4 +1,4 @@
-// FRONTEND ONLY: a group's logo, or the default mic badge when there is none. No backend calls.
+// A group's logo, or the default mic badge when there is none.
 
 import { Mic } from 'lucide-react';
 import { cn } from '../../../lib/utils';

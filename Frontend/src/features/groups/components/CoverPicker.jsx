@@ -1,5 +1,5 @@
-// FRONTEND ONLY: no backend yet. Drop area for a group's cover image, with a preview once one is picked.
-// The file is only kept on this screen; createGroup() uploads it at the end.
+// Drop area for a group's cover image, with a preview once one is picked.
+// The file is kept on this screen; createGroup() uploads it at the last step.
 
 import { useState } from 'react';
 import { ArrowUp } from 'lucide-react';

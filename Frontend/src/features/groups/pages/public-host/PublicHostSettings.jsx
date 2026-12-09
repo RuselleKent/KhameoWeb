@@ -1,18 +1,21 @@
-// FRONTEND ONLY: Settings / Group profile for the Primary Host of a public group (/groups/:groupId/settings).
-// Sample data is at the bottom. "Save changes" only keeps the changes on this screen.
-// BACKEND: load the profile into SAMPLE_PROFILE's shape. On save, send `name`, `tagline`, `description`,
-// `tags` (split on "·" or ",") and, when they changed, the `coverFile` / `logoFile` uploads
-// (a null url with no file means "removed").
+// Settings / Group profile (/groups/:groupId/settings) for the Primary Host of a public group, and, with `nav`,
+// of a private group (GroupSettings). Cover, logo, name, tagline, description and category, with a live preview.
+// Loads and saves with getProfile() and saveProfile() in settings.api.js (docs/api-group-settings.md section 1).
 
-import { useRef, useState } from 'react';
-import { useOutletContext } from 'react-router-dom';
+import { useCallback, useRef, useState } from 'react';
+import { useOutletContext, useParams } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
+import { getFieldErrors } from '../../../../lib/apiErrors';
 import { cn } from '../../../../lib/utils';
+import { formatLongDate } from '../../../home/dates';
+import LoadState from '../../../settings/components/LoadState';
+import useLoad from '../../../settings/useLoad';
 import GroupCover from '../../components/GroupCover';
 import GroupLogo from '../../components/GroupLogo';
 import Panel from '../../components/Panel';
 import Pill from '../../components/Pill';
 import SettingsNav from '../../components/SettingsNav';
+import { getProfile, saveProfile } from '../../settings.api';
 import { PUBLIC_HOST_SETTINGS } from './settingsSections';
 
 // Most characters allowed in each field.
@@ -28,69 +31,106 @@ const IMAGE_TYPES = ['image/jpeg', 'image/png'];
 const fieldClass =
     'w-full rounded-xl border border-divider bg-white px-4 py-3 text-sm text-ink outline-none focus:border-brand';
 
-/** Cover, logo, name, tagline, description and tags, with a live preview of the group card. */
-export default function PublicHostSettings() {
-    const { group } = useOutletContext();
-    const [saved, setSaved] = useState(SAMPLE_PROFILE);
-    const [form, setForm] = useState(SAMPLE_PROFILE);
-    const [lastSaved, setLastSaved] = useState(SAMPLE_LAST_SAVED);
-    const [uploadError, setUploadError] = useState({ cover: '', logo: '' });
+/** Loads the saved profile, then shows the form. `nav` is the settings menu (default: the public one). */
+export default function PublicHostSettings({ nav }) {
+    const { groupId } = useParams();
+    const load = useCallback(() => getProfile(groupId), [groupId]);
+    const { data, setData, loading, error, reload } = useLoad(load);
+    const menu = nav ?? <SettingsNav sections={PUBLIC_HOST_SETTINGS} />;
 
-    const changed = asText(form) !== asText(saved);
-    const canSave = changed && form.name.trim().length > 0;
+    if (!data) {
+        return (
+            <div className="grid grid-cols-[220px_1fr] items-start gap-4">
+                {menu}
+                <LoadState loading={loading} error={error} onRetry={reload} />
+            </div>
+        );
+    }
+
+    // `key`: a fresh form after each save, starting from what the server kept.
+    return <ProfileForm key={data.updated_at ?? 'new'} nav={menu} profile={data} onSaved={setData} />;
+}
+
+/** The form for one saved profile. Picked images upload with "Save changes". */
+function ProfileForm({ nav, profile, onSaved }) {
+    const { group, reloadGroup } = useOutletContext();
+    const initial = toForm(profile);
+    const [form, setForm] = useState(initial);
+    const [uploadError, setUploadError] = useState({ cover: '', logo: '' });
+    const [saving, setSaving] = useState(false);
+    const [errors, setErrors] = useState({});
+    const [saveFailed, setSaveFailed] = useState(false);
+
+    const changed = asText(form) !== asText(initial);
+    const canSave = changed && form.name.trim().length > 0 && !saving;
+    const lastSaved = profile.updated_at
+        ? `Last saved ${formatLongDate(profile.updated_at)}${profile.updated_by ? ` by ${profile.updated_by}` : ''}`
+        : 'Not saved yet';
 
     function update(field, value) {
         setForm((values) => ({ ...values, [field]: value }));
     }
 
-    /** Checks the picked image and shows it right away. The file itself is kept for the backend upload. */
+    /** Checks the picked image and shows it right away. The file itself uploads with "Save changes". */
     function pickImage(kind, file) {
         if (!file) return;
         const { maxMb } = UPLOADS[kind];
         if (!IMAGE_TYPES.includes(file.type)) {
-            setUploadError((errors) => ({ ...errors, [kind]: 'Use a JPG or PNG image.' }));
+            setUploadError((current) => ({ ...current, [kind]: 'Use a JPG or PNG image.' }));
             return;
         }
         if (file.size > maxMb * 1024 * 1024) {
-            setUploadError((errors) => ({ ...errors, [kind]: `That image is over ${maxMb} MB.` }));
+            setUploadError((current) => ({ ...current, [kind]: `That image is over ${maxMb} MB.` }));
             return;
         }
-        setUploadError((errors) => ({ ...errors, [kind]: '' }));
+        setUploadError((current) => ({ ...current, [kind]: '' }));
         setForm((values) => ({ ...values, [`${kind}Url`]: URL.createObjectURL(file), [`${kind}File`]: file }));
     }
 
     function removeImage(kind) {
-        setUploadError((errors) => ({ ...errors, [kind]: '' }));
+        setUploadError((current) => ({ ...current, [kind]: '' }));
         setForm((values) => ({ ...values, [`${kind}Url`]: null, [`${kind}File`]: null }));
     }
 
-    // FRONTEND ONLY: keeps the changes on this screen. BACKEND: send the profile, then use the saved one it returns.
-    function save() {
-        setSaved(form);
-        setLastSaved('Saved just now');
-    }
-
-    function discard() {
-        setForm(saved);
-        setUploadError({ cover: '', logo: '' });
+    async function save() {
+        setSaving(true);
+        setErrors({});
+        setSaveFailed(false);
+        try {
+            const saved = await saveProfile(group.id, form, {
+                cover: form.coverFile,
+                logo: form.logoFile,
+                removeCover: !form.coverUrl && Boolean(profile.cover_url),
+                removeLogo: !form.logoUrl && Boolean(profile.logo_url),
+            });
+            onSaved(saved);
+            reloadGroup();
+        } catch (saveError) {
+            const fieldErrors = getFieldErrors(saveError);
+            setErrors(fieldErrors);
+            setSaveFailed(Object.keys(fieldErrors).length === 0);
+            setSaving(false);
+        }
     }
 
     return (
         <div className="grid grid-cols-[220px_1fr_340px] items-start gap-4">
-            <SettingsNav sections={PUBLIC_HOST_SETTINGS} />
+            {nav}
 
             <Panel
                 title="Group profile"
-                subtitle="How your group looks to everyone in Groups, Discover and on invites. Only the Primary Host can change it."
+                subtitle="How your group looks to everyone in Groups and on invites. Only the Primary Host can change it."
             >
                 <p className="mt-5 text-sm font-semibold text-ink">Cover image</p>
-                <Cover url={form.coverUrl} className="mt-2 h-44 rounded-xl" />
+                <Cover url={form.coverUrl} kind={profile.kind} className="mt-2 h-44 rounded-xl" />
                 <div className="mt-3 flex items-center gap-2">
                     <UploadButton label="Upload cover" onPick={(file) => pickImage('cover', file)} />
                     <RemoveButton disabled={!form.coverUrl} onClick={() => removeImage('cover')} />
                     <span className="ml-auto text-xs text-muted">{UPLOADS.cover.hint}</span>
                 </div>
-                {uploadError.cover && <p className="mt-1 text-xs text-danger">{uploadError.cover}</p>}
+                {(uploadError.cover || errors.cover) && (
+                    <p className="mt-1 text-xs text-danger">{uploadError.cover || errors.cover}</p>
+                )}
 
                 <div className="mt-5 flex items-center gap-4">
                     <GroupLogo src={form.logoUrl} className="size-20 rounded-2xl" />
@@ -101,7 +141,9 @@ export default function PublicHostSettings() {
                             <RemoveButton disabled={!form.logoUrl} onClick={() => removeImage('logo')} />
                         </div>
                         <p className="mt-2 text-xs text-muted">{UPLOADS.logo.hint}</p>
-                        {uploadError.logo && <p className="mt-1 text-xs text-danger">{uploadError.logo}</p>}
+                        {(uploadError.logo || errors.logo) && (
+                            <p className="mt-1 text-xs text-danger">{uploadError.logo || errors.logo}</p>
+                        )}
                     </div>
                 </div>
 
@@ -114,7 +156,9 @@ export default function PublicHostSettings() {
                         className={cn(fieldClass, 'aria-invalid:border-danger')}
                     />
                 </Field>
-                {!form.name.trim() && <p className="mt-1 text-xs text-danger">Your group needs a name.</p>}
+                {(!form.name.trim() || errors.name) && (
+                    <p className="mt-1 text-xs text-danger">{errors.name ?? 'Your group needs a name.'}</p>
+                )}
 
                 <Field
                     label="Tagline"
@@ -140,29 +184,35 @@ export default function PublicHostSettings() {
                     />
                 </Field>
 
-                <Field label="Tags" hint="Separate tags with a · or a comma.">
-                    <input
-                        value={form.tags}
-                        onChange={(event) => update('tags', event.target.value)}
+                <Field label="Category">
+                    <select
+                        value={form.category}
+                        onChange={(event) => update('category', event.target.value)}
                         className={fieldClass}
-                    />
+                    >
+                        {profile.categories.map((category) => (
+                            <option key={category}>{category}</option>
+                        ))}
+                    </select>
                 </Field>
 
                 <div className="mt-6 flex flex-wrap items-center gap-2">
-                    <Button size="sm" disabled={!canSave} onClick={save}>
+                    <Button size="sm" disabled={!canSave} loading={saving} loadingText="Saving…" onClick={save}>
                         Save changes
                     </Button>
-                    <Button variant="neutral" size="sm" disabled={!changed} onClick={discard}>
+                    <Button variant="neutral" size="sm" disabled={!changed || saving} onClick={() => setForm(initial)}>
                         Discard
                     </Button>
-                    <span className="ml-auto text-xs text-muted">{changed ? 'Unsaved changes' : lastSaved}</span>
+                    <span className={cn('ml-auto text-xs', saveFailed ? 'text-danger' : 'text-muted')}>
+                        {saveFailed ? 'Couldn’t save. Try again.' : changed ? 'Unsaved changes' : lastSaved}
+                    </span>
                 </div>
             </Panel>
 
             <div>
                 <p className="mb-2 text-xs font-semibold text-muted">Preview · group card</p>
                 <article className="overflow-hidden rounded-card border border-divider bg-white">
-                    <Cover url={form.coverUrl} className="h-24" />
+                    <Cover url={form.coverUrl} kind={profile.kind} className="h-24" />
                     <div className="p-4">
                         <div className="flex items-center gap-3">
                             <GroupLogo src={form.logoUrl} className="size-10 rounded-xl" />
@@ -171,7 +221,8 @@ export default function PublicHostSettings() {
                         <p className="mt-3 text-xs text-muted">{form.tagline}</p>
                         <div className="mt-3 flex flex-wrap gap-2">
                             <Pill>{group.visibility} group</Pill>
-                            <Pill>{group.memberCount} members</Pill>
+                            <Pill>{profile.member_count} members</Pill>
+                            <Pill>{form.category}</Pill>
                         </div>
                     </div>
                 </article>
@@ -180,13 +231,23 @@ export default function PublicHostSettings() {
     );
 }
 
-/** The uploaded cover, or the default navy art when there is none. */
-function Cover({ url, className }) {
-    return url ? (
-        <img src={url} alt="" className={cn('w-full object-cover', className)} />
-    ) : (
-        <GroupCover tone="navy" className={className} />
-    );
+/** The saved profile as the form's starting values. */
+function toForm(profile) {
+    return {
+        name: profile.name,
+        tagline: profile.tagline,
+        description: profile.description,
+        category: profile.category,
+        coverUrl: profile.cover_url,
+        coverFile: null,
+        logoUrl: profile.logo_url,
+        logoFile: null,
+    };
+}
+
+/** The cover being edited, or the default art when there is none. */
+function Cover({ url, kind, className }) {
+    return <GroupCover src={url} tone={kind === 'community' ? 'navy' : 'teal'} className={className} />;
 }
 
 /** A button that opens the file picker for one JPG or PNG image. */
@@ -249,22 +310,3 @@ function Field({ label, length, limit, hint, children }) {
 function asText(profile) {
     return JSON.stringify(profile, (key, value) => (key.endsWith('File') ? undefined : value));
 }
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: placeholder data for this page. Replace with the backend later.
-// `coverUrl` / `logoUrl`: the saved images (null shows the default art). `coverFile` / `logoFile`: new uploads.
-// ---------------------------------------------------------------------------
-
-const SAMPLE_LAST_SAVED = 'Last saved Nov 10, 2026 by Jane Cruz';
-
-const SAMPLE_PROFILE = {
-    coverUrl: null,
-    coverFile: null,
-    logoUrl: null,
-    logoFile: null,
-    name: 'Sta. Maria Open Mic',
-    tagline: 'A weekly open mic for anyone who wants stage time.',
-    description:
-        'Every Monday our Coach shares a short speaking prompt. Join an activity, record your take in audio, and clap for each other in the feed. No scores, just practice and kind feedback.',
-    tags: 'Storytelling · Impromptu · Spoken word',
-};

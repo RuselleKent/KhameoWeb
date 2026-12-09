@@ -7,7 +7,9 @@ use App\Models\ActivityTemplate;
 use App\Models\Group;
 use App\Models\GroupMember;
 use App\Models\Unit;
+use App\Support\GroupViewer;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\Gate;
 
@@ -17,12 +19,19 @@ use Illuminate\Support\Facades\Gate;
  */
 class ActivitySetupController extends Controller
 {
-    /** GET /api/groups/{group}/activity-setup */
-    public function show(Group $group): JsonResponse
+    /**
+     * GET /api/groups/{group}/activity-setup: the Primary Host gets every open Unit and the templates;
+     * a Co-Host or Coach who may create activities gets their own open Units (no templates).
+     */
+    public function show(Request $request, Group $group): JsonResponse
     {
-        Gate::authorize('manage', $group);
+        $viewer = GroupViewer::for($group, $request->user());
+        abort_if($group->isPublic(), 404);
+        $viewer->authorize('create_activities', 'The Primary Host hasn’t let you create activities.');
 
-        $units = $group->units()->where('status', Unit::STATUS_ACTIVE)->withCount('members')->with('staff.user')->get();
+        $units = $group->units()->where('status', Unit::STATUS_ACTIVE)
+            ->when($viewer->unitIds() !== null, fn ($query) => $query->whereKey($viewer->unitIds()))
+            ->withCount('members')->with('staff.user')->get();
 
         return response()->json([
             'group' => ['id' => $group->id, 'name' => $group->name],
@@ -33,7 +42,9 @@ class ActivitySetupController extends Controller
                 'coaches' => $unit->staff->where('role', GroupMember::ROLE_COACH)->map(fn ($member) => $member->user->name)->values(),
                 'co_hosts' => $unit->staff->where('role', GroupMember::ROLE_CO_HOST)->map(fn ($member) => $member->user->name)->values(),
             ]),
-            'templates' => $group->activityTemplates()->get(['id', 'title', 'created_at']),
+            'templates' => $viewer->isPrimaryHost() ? $group->activityTemplates()->get(['id', 'title', 'created_at']) : [],
+            'needs_approval' => $viewer->isCoach(),
+            'can_save_templates' => $viewer->isPrimaryHost(),
         ]);
     }
 

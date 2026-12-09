@@ -1,42 +1,68 @@
-// FRONTEND ONLY: "My progress" for a Member of a private group (/groups/:groupId/progress).
-// Sample data is at the bottom. No backend calls.
+// "My progress" (/groups/:groupId/progress) for a Member of a private group: their averages, each activity's
+// pillar scores, and what to work on. From getMyProgress() in memberUnit.api.js (docs/api-member-unit.md section 4).
 
+import { useCallback } from 'react';
+import { useOutletContext } from 'react-router-dom';
 import Button from '../../../../components/ui/Button';
+import { formatShortDay } from '../../../home/dates';
 import { cn } from '../../../../lib/utils';
+import useLoad from '../../../settings/useLoad';
+import PageState from '../../components/PageState';
 import Panel from '../../components/Panel';
 import StatCard from '../../components/StatCard';
+import { getMyProgress } from '../../memberUnit.api';
 
 // Scores under this are shown in red.
 const LOW_SCORE = 60;
 
-// Text colour for each status in "My scores by activity".
-const STATUS_COLORS = {
-    published: 'text-success',
-    grading: 'text-[#B84A0F]',
-    open: 'text-muted',
-};
-
 const PILLARS = ['content', 'delivery', 'structure', 'engagement', 'custom'];
 
-/** The Member's own scores in this group: averages, each activity's pillar scores, and what to work on. */
+// How each row's status reads, and its colour.
+const STATUS = {
+    published: { label: 'Published', className: 'text-success' },
+    grading: { label: 'Locked · being graded', className: 'text-[#B84A0F]' },
+    open: { label: 'Open', className: 'text-muted' },
+    missed: { label: 'Missed', className: 'text-danger' },
+};
+
 export default function UnitProgress() {
+    const { group } = useOutletContext();
+    const load = useCallback(() => getMyProgress(group.id), [group.id]);
+    const { data, loading, error, reload } = useLoad(load);
+
+    return (
+        <PageState loading={loading} error={error} onRetry={reload} label="your progress">
+            {data && <ProgressView data={data} />}
+        </PageState>
+    );
+}
+
+function ProgressView({ data }) {
+    const stats = [
+        {
+            label: 'My average',
+            value: data.average ?? '—',
+            note: data.rank ? `#${data.rank} of ${data.ranked} in ${data.unit}` : `Not ranked yet in ${data.unit}`,
+        },
+        { label: 'Graded', value: `${data.graded} of ${data.total}`, note: 'Activities that have opened' },
+        { label: 'Strongest pillar', value: data.strongest?.pillar ?? '—', note: data.strongest ? String(data.strongest.score) : 'After your first result' },
+        { label: 'Work on', value: data.weakest?.pillar ?? '—', note: data.weakest ? String(data.weakest.score) : 'After your first result' },
+    ];
+
     return (
         <div className="space-y-4">
             <div className="grid grid-cols-4 gap-4">
-                {SAMPLE_STATS.map((stat) => (
+                {stats.map((stat) => (
                     <StatCard key={stat.label} {...stat} />
                 ))}
             </div>
 
             <p className="rounded-xl bg-brand-soft px-4 py-3 text-xs text-brand-dark">
-                Your average is the plain average of your graded activities. You are ranked after 2 graded activities.
-                Scores show only after results are published.
+                Your average is the plain average of your graded activities. Scores show only after the Primary Host
+                publishes your Unit’s results.
             </p>
 
-            <Panel
-                title="My scores by activity"
-                subtitle="Your Coach’s submitted grades. Custom criteria are graded by hand, not by AI."
-            >
+            <Panel title="My scores by activity" subtitle="Your graders’ scores. Custom criteria are graded by hand, not by AI.">
                 <table className="mt-3 w-full text-sm">
                     <thead>
                         <tr className="border-y border-divider text-left text-xs text-muted">
@@ -51,16 +77,21 @@ export default function UnitProgress() {
                         </tr>
                     </thead>
                     <tbody>
-                        {SAMPLE_SCORES.map((row) => (
-                            <tr key={row.activity} className="border-b border-divider last:border-b-0">
-                                <td className="py-3 text-ink">{row.activity}</td>
+                        {data.rows.map((row) => (
+                            <tr key={row.id} className="border-b border-divider last:border-b-0">
+                                <td className="py-3 text-ink">
+                                    {row.activity} · {formatShortDay(row.due_at)}
+                                </td>
                                 {PILLARS.map((pillar) => (
                                     <td key={pillar} className="py-3 text-ink tabular-nums">
-                                        {row.scores?.[pillar] ?? (row.scores ? '—' : '')}
+                                        {row.scores ? (row.scores[pillar] ?? '—') : ''}
                                     </td>
                                 ))}
                                 <td className="py-3 font-semibold text-ink tabular-nums">{row.final ?? ''}</td>
-                                <td className={cn('py-3 text-xs', STATUS_COLORS[row.status])}>{row.statusLabel}</td>
+                                <td className={cn('py-3 text-xs', STATUS[row.status].className)}>
+                                    {STATUS[row.status].label}
+                                    {row.status === 'open' && (row.submitted ? ' · submitted' : ' · not submitted')}
+                                </td>
                             </tr>
                         ))}
                     </tbody>
@@ -68,34 +99,31 @@ export default function UnitProgress() {
             </Panel>
 
             <div className="grid grid-cols-[1fr_420px] items-start gap-4">
-                <Panel title="My weakest factors" subtitle="From your 2 graded activities.">
-                    <table className="mt-3 w-full text-sm">
-                        <thead>
-                            <tr className="border-y border-divider text-left text-xs text-muted">
-                                <th className="py-2.5 font-normal">Factor</th>
-                                <th className="w-20 py-2.5 font-normal">Score</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {SAMPLE_FACTORS.map((factor) => (
-                                <tr key={factor.name} className="border-b border-divider last:border-b-0">
-                                    <td className="py-3 text-ink">{factor.name}</td>
-                                    <td
-                                        className={cn(
-                                            'py-3 font-semibold tabular-nums',
-                                            factor.score < LOW_SCORE ? 'text-danger' : 'text-ink',
-                                        )}
-                                    >
-                                        {factor.score}
-                                    </td>
+                <Panel title="My weakest factors" subtitle={`From your ${data.graded} graded activities.`}>
+                    {data.factors.length > 0 ? (
+                        <table className="mt-3 w-full text-sm">
+                            <thead>
+                                <tr className="border-y border-divider text-left text-xs text-muted">
+                                    <th className="py-2.5 font-normal">Factor</th>
+                                    <th className="w-20 py-2.5 font-normal">Score</th>
                                 </tr>
-                            ))}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {data.factors.map((factor) => (
+                                    <tr key={factor.name} className="border-b border-divider last:border-b-0">
+                                        <td className="py-3 text-ink">{factor.name}</td>
+                                        <td className={cn('py-3 font-semibold tabular-nums', factor.score < LOW_SCORE ? 'text-danger' : 'text-ink')}>
+                                            {factor.score}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    ) : (
+                        <p className="mt-3 text-sm text-muted">These show after your first published result.</p>
+                    )}
                 </Panel>
-
                 <Panel title="Practice in Solo" subtitle="Work on your weakest factors before the next activity.">
-                    {/* Solo Practice isn't built yet; this opens its placeholder page. */}
                     <Button to="/practice" size="sm" className="mt-3">
                         Start a Solo session
                     </Button>
@@ -104,50 +132,3 @@ export default function UnitProgress() {
         </div>
     );
 }
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: placeholder data for this page. Replace with the backend later.
-// ---------------------------------------------------------------------------
-
-const SAMPLE_STATS = [
-    { label: 'My average', value: '81.0', note: '#6 of 11 in BSIT 4-A' },
-    { label: 'Graded', value: '2 of 4', note: 'Solution pitch is being graded' },
-    { label: 'Strongest pillar', value: 'Engagement', note: '82' },
-    { label: 'Work on', value: 'Delivery', note: '74' },
-];
-
-// `scores` is missing until the activity is graded; a missing pillar (e.g. no Custom criteria) shows "—".
-const SAMPLE_SCORES = [
-    {
-        activity: 'Self-introduction speech · Oct 14',
-        scores: { content: 80, delivery: 72, structure: 78, engagement: 81 },
-        final: 79,
-        status: 'published',
-        statusLabel: 'Published',
-    },
-    {
-        activity: 'Informative speech · Oct 22',
-        scores: { content: 84, delivery: 76, structure: 80, engagement: 83 },
-        final: 83,
-        status: 'published',
-        statusLabel: 'Published',
-    },
-    {
-        activity: 'Solution pitch · Oct 28',
-        scores: {},
-        final: '—',
-        status: 'grading',
-        statusLabel: 'Locked · being graded',
-    },
-    {
-        activity: 'Persuasive outline · due Oct 28',
-        status: 'open',
-        statusLabel: 'Open · submitted',
-    },
-];
-
-const SAMPLE_FACTORS = [
-    { name: 'Filler Word Density', score: 58 },
-    { name: 'Vocal Variety & Pitch Modulation', score: 70 },
-    { name: 'Overall Time Management', score: 72 },
-];

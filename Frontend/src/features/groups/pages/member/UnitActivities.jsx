@@ -1,97 +1,84 @@
-// FRONTEND ONLY: Activities tab for a Member of a private group (/groups/:groupId/activities).
-// Sample data is at the bottom. No backend calls.
+// Activities (/groups/:groupId/activities) for a Member of a private group: their Unit's activities with their
+// own status, from getActivities() in activities.api.js (the Member's version, docs/api-member-unit.md).
 
-import { useParams } from 'react-router-dom';
+import { useCallback } from 'react';
+import { useOutletContext } from 'react-router-dom';
+import useLoad from '../../../settings/useLoad';
+import { getActivities } from '../../activities.api';
 import ActivityCard from '../../components/ActivityCard';
+import PageState from '../../components/PageState';
+import Panel from '../../components/Panel';
+import { activityDateLine } from '../../components/activityStates';
 
-/** The activities of the Member's Unit. The same cards also show on their Overview. */
+/** Every activity of the Member's Unit. The same cards also show on their Overview. */
 export default function UnitActivities() {
+    const { group } = useOutletContext();
+    const load = useCallback(() => getActivities(group.id), [group.id]);
+    const { data, loading, error, reload } = useLoad(load);
+
     return (
-        <div>
-            <h2 className="text-xl leading-tight text-ink">Your Unit’s activities</h2>
-            <p className="mt-1 text-xs text-muted">BSIT 4-A and activities for all Units.</p>
-            <UnitActivityCards className="mt-4 grid-cols-3" />
-        </div>
+        <PageState loading={loading} error={error} onRetry={reload} label="your activities">
+            {data && (
+                <div>
+                    <h2 className="text-xl leading-tight text-ink">Your Unit’s activities</h2>
+                    <p className="mt-1 text-xs text-muted">{data.unit.name} · newest first.</p>
+                    <UnitActivityCards groupId={group.id} activities={data.activities} className="mt-4 grid-cols-3" />
+                </div>
+            )}
+        </PageState>
     );
 }
 
+// What the card says for each of the Member's statuses.
+const STATUS = {
+    upcoming: { text: 'Not open yet', button: { label: 'View', variant: 'neutral' } },
+    not_started: { text: 'Not started', button: { label: 'Open', variant: 'primary' } },
+    submitted: { text: 'Submitted · being graded', button: { label: 'View', variant: 'neutral' } },
+    graded: { text: 'Results are out', button: { label: 'Results', variant: 'neutral', opens: 'progress' } },
+    missed: { text: 'Missed · locked at the deadline', button: { label: 'View', variant: 'neutral' } },
+};
+
 /**
- * The activity cards, also used on UnitMemberOverview.
- * Each button opens the activity (UnitActivityDetail), except "Results", which opens My progress.
- * `className` sets the grid columns, e.g. "grid-cols-2".
+ * The Member's activity cards, also used on UnitMemberOverview. `activities` are MemberCards
+ * (memberUnit.api.js). Each button opens the activity, except "Results", which opens My progress.
  */
-export function UnitActivityCards({ className }) {
-    const { groupId } = useParams();
+export function UnitActivityCards({ groupId, activities, className }) {
+    if (activities.length === 0) {
+        return (
+            <Panel className="mt-4 py-10 text-center">
+                <p className="text-sm text-muted">No activities for your Unit yet. They show up here when your hosts publish them.</p>
+            </Panel>
+        );
+    }
 
     return (
         <div className={`grid gap-4 ${className ?? 'grid-cols-2'}`}>
-            {UNIT_ACTIVITIES.map((activity) => (
-                <ActivityCard
-                    key={activity.id}
-                    activity={activity}
-                    action={{
-                        ...activity.action,
-                        // Most buttons open the activity; `opens` sends one somewhere else (e.g. My progress).
-                        to: `/groups/${groupId}/${activity.action.opens ?? `activities/${activity.id}`}`,
-                    }}
-                />
-            ))}
+            {activities.map((activity) => {
+                const status = STATUS[activity.my_status];
+                const done = activity.my_status === 'submitted' || activity.my_status === 'graded';
+
+                return (
+                    <ActivityCard
+                        key={activity.id}
+                        activity={{
+                            ...activity,
+                            date: activityDateLine(activity),
+                            subtitle:
+                                activity.my_status === 'graded'
+                                    ? `Your score · ${activity.my_score}`
+                                    : `Up to ${activity.attempts} ${activity.attempts === 1 ? 'take' : 'takes'}`,
+                            done: done ? 1 : 0,
+                            total: 1,
+                            progressText: status.text,
+                        }}
+                        action={{
+                            label: status.button.label,
+                            variant: status.button.variant,
+                            to: `/groups/${groupId}/${status.button.opens ?? `activities/${activity.id}`}`,
+                        }}
+                    />
+                );
+            })}
         </div>
     );
 }
-
-// ---------------------------------------------------------------------------
-// FRONTEND ONLY: placeholder data. Replace with the Member's activities from the backend.
-// Same shape as ActivityCard expects, plus `action`: the button's label, look, and (optional) `opens`.
-// ---------------------------------------------------------------------------
-
-const UNIT_ACTIVITIES = [
-    {
-        id: 'solution-pitch',
-        state: 'open',
-        type: 'Guided · Visual',
-        date: 'Due Oct 28',
-        title: 'Solution pitch',
-        subtitle: 'BSIT 4-A · 0 of 3 attempts used',
-        done: 0,
-        total: 3,
-        progressText: 'Not started',
-        action: { label: 'Open', variant: 'primary' },
-    },
-    {
-        id: 'persuasive-outline',
-        state: 'open',
-        type: 'Guided · Memorized',
-        date: 'Due Oct 28',
-        title: 'Persuasive outline',
-        subtitle: 'All Units · submitted Oct 26',
-        done: 1,
-        total: 1,
-        progressText: 'Waiting for your Coach',
-        action: { label: 'View' },
-    },
-    {
-        id: 'practice-question-round',
-        state: 'open',
-        type: 'Practice question',
-        date: 'Due Nov 4',
-        title: 'Practice question round',
-        subtitle: 'All Units · prompt shown when you start',
-        done: 0,
-        total: 1,
-        progressText: 'Not started',
-        action: { label: 'Start' },
-    },
-    {
-        id: 'informative-speech',
-        state: 'published',
-        type: 'Guided · Visual',
-        date: 'Oct 21',
-        title: 'Informative speech',
-        subtitle: 'Your Coach finalized it',
-        done: 1,
-        total: 1,
-        progressText: 'Your score 81',
-        action: { label: 'Results', opens: 'progress' },
-    },
-];

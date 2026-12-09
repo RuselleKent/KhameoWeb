@@ -67,6 +67,7 @@ class FakeTranscriber:
 def live(client, tmp_path, monkeypatch):
     FakeTranscriber.made = []
     monkeypatch.setattr(live_session, "SETTLE_SECONDS", 0.05)
+    monkeypatch.setattr(live_session, "RETRY_SECONDS", 0)
     settings = use_settings(recordings_dir=str(tmp_path))
     app.dependency_overrides[get_transcriber_factory] = lambda: FakeTranscriber
     return settings
@@ -120,6 +121,19 @@ def test_record_transcribe_and_stop(client, live, tmp_path):
     assert [segment["text"] for segment in saved["segments"]] == ["ano, parang 3 chunks", "ano, parang 6 chunks"]
     assert FakeTranscriber.made[0].finished and FakeTranscriber.made[0].closed
 
+def test_marks_are_saved_with_the_recording_time(client, live, tmp_path):
+    with client.websocket_connect(f"/v1/live?ticket={ticket()}") as socket:
+        socket.receive_json()
+        socket.send_bytes(loud_chunk())
+        socket.send_bytes(loud_chunk())
+        socket.send_text(json.dumps({"type": "mark", "section": 1, "item": 3, "label": "Problem · Slide 3"}))
+        socket.send_text(json.dumps({"type": "mark", "section": "bad"}))  # ignored
+        socket.send_bytes(loud_chunk())
+        socket.send_text(json.dumps({"type": "stop"}))
+        receive_until(socket, "stopped")
+
+    saved = json.loads((tmp_path / "run-1" / "transcript.json").read_text())
+    assert saved["marks"] == [{"at_ms": 200, "section": 1, "item": 3, "label": "Problem · Slide 3"}]
 
 def test_pause_skips_audio_and_resume_opens_a_new_stream(client, live, tmp_path):
     with client.websocket_connect(f"/v1/live?ticket={ticket()}") as socket:
@@ -232,7 +246,7 @@ def test_second_connection_takes_over_the_run(client, live, tmp_path):
             second.send_bytes(loud_chunk())
             second.send_text(json.dumps({"type": "stop"}))
             assert receive_until(second, "stopped")["recorded_ms"] == 200
-            
+
 
 def test_dev_page_is_local_only(client):
     assert "Live transcription test" in client.get("/v1/dev/live").text

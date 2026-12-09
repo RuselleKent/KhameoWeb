@@ -253,10 +253,11 @@ it('shows a Unit its activities and the leaderboard from published results', fun
         ->assertJsonPath('members.0.done', 1);
 });
 
-it('keeps activities for the Primary Host', function () {
+it('shows a Coach only their own Units’ activities and hides the group from outsiders', function () {
     [$group, , , $coach] = activitiesTestGroup();
 
-    $this->actingAs($coach)->getJson("/api/groups/{$group->id}/activities")->assertForbidden();
+    $this->actingAs($coach)->getJson("/api/groups/{$group->id}/activities")->assertOk();
+    $this->actingAs($coach)->postJson("/api/groups/{$group->id}/activities/publish-ready")->assertForbidden();
     $this->actingAs(activitiesTestUser('Outsider'))->getJson("/api/groups/{$group->id}/activities")->assertNotFound();
 });
 
