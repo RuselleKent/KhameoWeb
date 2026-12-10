@@ -1,5 +1,5 @@
-// FRONTEND ONLY: no backend yet (createPracticeSession in setup.api.js answers from a mock).
-// Solo Practice setup step 5 (/practice/new/setup/review): check the setup, then start now
+// FRONTEND ONLY: no backend yet (the flow's createSession answers from a mock; see setupFlow.js).
+// Setup step 5 (…/new/setup/review) in Solo Practice and Real Time Rehearsal: check the setup, then start now
 // (→ microphone test) or schedule it for later.
 
 import { useState } from 'react';
@@ -11,7 +11,6 @@ import { cn } from '../../../../lib/utils';
 import Panel from '../../../groups/components/Panel';
 import { formatLongDate, formatTime } from '../../../home/dates';
 import SetupFooter from '../../../rehearsal/setup/SetupFooter';
-import { createPracticeSession } from '../setup.api';
 import {
     clearDraft,
     criteriaLabel,
@@ -27,7 +26,7 @@ import {
 } from '../setupDraft';
 
 export default function ReviewStep() {
-    const { draft } = useOutletContext();
+    const { draft, flow } = useOutletContext();
     const navigate = useNavigate();
     const [when, setWhen] = useState('now');
     const [schedule, setSchedule] = useState(defaultSchedule);
@@ -42,13 +41,13 @@ export default function ReviewStep() {
         setSending(true);
         setFailed(false);
         try {
-            const session = await createPracticeSession(toPayload(draft, laterSchedule));
+            const session = await flow.createSession(toPayload(draft, laterSchedule), draft);
             if (laterSchedule) {
-                clearDraft();
+                clearDraft(flow.draftKey);
                 setScheduled(session);
             } else {
                 // The draft stays until recording starts, so "Back to review" still works.
-                navigate(`/practice/${session.id}/mic-check`);
+                navigate(flow.micCheckUrl(session.id));
             }
         } catch {
             setFailed(true);
@@ -66,8 +65,8 @@ export default function ReviewStep() {
                     “{scheduled.title}” is set for {formatLongDate(scheduled.starts_at)} at{' '}
                     {formatTime(scheduled.starts_at)}. We’ll remind you {schedule.remind.join(', ')}.
                 </p>
-                <Button to="/practice" size="sm" className="mt-5">
-                    Back to Solo Practice
+                <Button to={flow.homeUrl} size="sm" className="mt-5">
+                    Back to {flow.name}
                 </Button>
             </Panel>
         );
@@ -90,7 +89,7 @@ export default function ReviewStep() {
                     title="Your setup isn’t finished"
                     className="mb-4"
                     actions={
-                        <Link to={stepUrl(brokenStep)} className="font-semibold text-brand hover:underline">
+                        <Link to={stepUrl(brokenStep, flow.setupUrl)} className="font-semibold text-brand hover:underline">
                             Go to step {brokenStep + 1}
                         </Link>
                     }
@@ -114,7 +113,7 @@ export default function ReviewStep() {
                             </div>
                         ))}
                     </dl>
-                    <Button to={stepUrl(0)} variant="secondary" size="sm" className="mt-3">
+                    <Button to={stepUrl(0, flow.setupUrl)} variant="secondary" size="sm" className="mt-3">
                         Edit setup
                     </Button>
                 </Panel>
@@ -150,7 +149,11 @@ export default function ReviewStep() {
 
             {/* Pushes the footer to the bottom of the screen. */}
             <div className="flex-1" />
-            <SetupFooter back={stepUrl(3)} cancelTo="/practice" hint="Next: Test your microphone">
+            <SetupFooter
+                back={stepUrl(3, flow.setupUrl)}
+                cancelTo={flow.homeUrl}
+                hint="Next: Test your microphone"
+            >
                 {when === 'now' && (
                     <Button
                         size="sm"

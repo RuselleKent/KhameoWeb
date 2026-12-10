@@ -1,66 +1,32 @@
-// FRONTEND ONLY: no backend yet. Requests for "Set up your session" (New rehearsal → Start from scratch)
-// and its microphone test. While USE_MOCK is true, each function answers from the mock below
+// FRONTEND ONLY: no backend yet. Requests for saving a Real Time Rehearsal from "Set up your session" and for
+// its microphone test. While USE_MOCK is true, each function answers from the mock below
 // (created sessions last until the page is reloaded).
 // BACKEND: set USE_MOCK to false once the Laravel endpoints exist. The pages don't change.
-// The roles and audiences come from getPracticeRoles() in settings.api.js (the same list as Settings → Roles).
+// The steps themselves (uploads, AI questions, criteria templates) are shared with Solo Practice and use
+// features/practice/setup/setup.api.js.
 
 import api from '../../../lib/api';
-import { SAMPLE_SECTIONS } from '../../groups/pages/activity/activitySetup';
 
 // ---- Mock switch ---------------------------------------------------------------
 export const USE_MOCK = true;
 
 const MOCK_DELAY_MS = 500;
 
-// ---- Content step --------------------------------------------------------------
-
-/**
- * POST /api/rehearsals/material (multipart: file) → { file: { id, name, slides }, sections: [{ id, title, from, to, minutes }] }
- * The backend counts the slides and AI splits them into sections. 422: errors.file (type, size or over 50 slides).
- */
-export async function uploadMaterial(file) {
-    if (USE_MOCK) {
-        return mock({ file: { id: `file-${Date.now()}`, name: file.name, slides: 14 }, sections: SAMPLE_SECTIONS });
-    }
-    const body = new FormData();
-    body.append('file', file);
-    const { data } = await api.post('/api/rehearsals/material', body);
-    return data;
-}
-
-/** POST /api/rehearsals/questions { topic, audiences } → { questions: [{ id, text }] } (AI writes them) */
-export async function writeQuestions(topic, audiences) {
-    if (USE_MOCK) {
-        const about = topic.trim() || 'your topic';
-        const who = audiences[0] ?? 'your audience';
-        return mock({
-            questions: [
-                `What problem does ${about} solve, in one sentence?`,
-                `Why should ${who} care about ${about}?`,
-                `What is the strongest evidence behind ${about}?`,
-                `What would you change about ${about} if you started again?`,
-                `What is the main risk or limitation of ${about}?`,
-            ].map((text, index) => ({ id: `ai-${Date.now()}-${index}`, text })),
-        });
-    }
-    const { data } = await api.post('/api/rehearsals/questions', { topic, audiences });
-    return data;
-}
-
 // ---- Review step ---------------------------------------------------------------
 
 /**
- * POST /api/rehearsals { title, time_limit, role, audiences, criteria, delivery, content, schedule } → Session
+ * POST /api/rehearsals { title, estimated_minutes, role, audiences, criteria, delivery, content, schedule } → Session
+ * The same body as POST /api/practice/sessions.
  * schedule: null for "Do it now", or { starts_at, remind: ['1 hour before', …] } for later.
- * Session: { id, title, time_limit, audience, delivery, material, starts_at }
+ * Session: { id, title, estimated_minutes, audience, delivery, material, starts_at }
  */
 export async function createRehearsal(payload) {
     if (USE_MOCK) {
-        const id = `solo-${Date.now()}`;
+        const id = `rehearsal-${Date.now()}`;
         created[id] = {
             id,
             title: payload.title,
-            time_limit: payload.time_limit,
+            estimated_minutes: payload.estimated_minutes,
             audience: payload.audiences.join(', '),
             delivery: payload.delivery_label,
             material: payload.material_label,

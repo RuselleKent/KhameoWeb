@@ -1,8 +1,8 @@
 // FRONTEND ONLY: no backend yet (criteria templates in setup.api.js answer from sample data).
-// Solo Practice setup step 2 (/practice/new/setup/criteria): how your practice is scored. Start from the
+// Setup step 2 (…/new/setup/criteria) in Solo Practice and Real Time Rehearsal: how you're scored. Start from the
 // default weights or one of your criteria templates, or change the four pillars and their factors yourself
 // (that makes it Custom, which you can save as a new template). There are no hand-graded custom criteria
-// in Solo Practice: nobody grades by hand, so AI scores the four pillars only.
+// here: nobody grades by hand, so AI scores the four pillars only.
 
 import { useState } from 'react';
 import { Check, X } from 'lucide-react';

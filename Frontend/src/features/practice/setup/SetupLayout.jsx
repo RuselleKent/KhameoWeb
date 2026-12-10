@@ -1,6 +1,7 @@
-// FRONTEND ONLY: no backend yet. Solo Practice "Set up your session" (/practice/new/setup/…), opened by
-// New session, a template's Start (?template=), a criteria template's Use (?criteria=) or Resume on
-// "Continue your setup" (?draft=).
+// FRONTEND ONLY: no backend yet. "Set up your session", opened by New session in Solo Practice
+// (/practice/new/setup/…) and Real Time Rehearsal (/rehearsal/new/setup/…). `flow` says which one it is
+// (setupFlow.js). In Solo Practice it also opens from a template's Start (?template=), a criteria template's
+// Use (?criteria=) or Resume on "Continue your setup" (?draft=).
 // Each step is its own route inside this layout, which keeps the draft (setupDraft.js), the title,
 // the step bar and the footer.
 
@@ -14,7 +15,7 @@ import SetupFooter from '../../rehearsal/setup/SetupFooter';
 import { getCriteriaTemplate, getSetupDraft, getTemplateSetup } from './setup.api';
 import { criteriaFromTemplate, emptyDraft, loadDraft, saveDraft, SETUP_STEPS, stepProblem, stepUrl } from './setupDraft';
 
-export default function SetupLayout() {
+export default function SetupLayout({ flow }) {
     const { pathname } = useLocation();
     const navigate = useNavigate();
     const [searchParams] = useSearchParams();
@@ -24,7 +25,7 @@ export default function SetupLayout() {
     const startFrom = templateId || draftId || criteriaId;
 
     // Without ?template=, ?criteria= or ?draft=, carry on with the draft saved in this tab (or start fresh).
-    const [draft, setDraft] = useState(() => (startFrom ? null : (loadDraft() ?? emptyDraft())));
+    const [draft, setDraft] = useState(() => (startFrom ? null : (loadDraft(flow.draftKey) ?? emptyDraft())));
     const [startFailed, setStartFailed] = useState(false);
 
     // ?template=, ?criteria= or ?draft=: load it, start a fresh draft from it, then drop it from the address
@@ -41,7 +42,7 @@ export default function SetupLayout() {
             .then((fields) => {
                 if (!active) return;
                 const fresh = { ...emptyDraft(), ...fields };
-                saveDraft(fresh);
+                saveDraft(fresh, flow.draftKey);
                 setDraft(fresh);
                 navigate(pathname, { replace: true });
             })
@@ -65,14 +66,14 @@ export default function SetupLayout() {
     function change(update) {
         setDraft((current) => {
             const next = { ...current, ...update };
-            saveDraft(next);
+            saveDraft(next, flow.draftKey);
             return next;
         });
     }
 
     function next() {
-        saveDraft(draft);
-        navigate(stepUrl(index + 1));
+        saveDraft(draft, flow.draftKey);
+        navigate(stepUrl(index + 1, flow.setupUrl));
         window.scrollTo({ top: 0 });
     }
 
@@ -87,7 +88,7 @@ export default function SetupLayout() {
                 </Alert>
                 <div className="mt-4 flex gap-2">
                     <Button
-                        to="/practice/new/setup"
+                        to={flow.setupUrl}
                         size="sm"
                         onClick={() => {
                             setStartFailed(false);
@@ -96,8 +97,8 @@ export default function SetupLayout() {
                     >
                         Start a new session
                     </Button>
-                    <Button to="/practice" variant="neutral" size="sm">
-                        Back to Solo Practice
+                    <Button to={flow.homeUrl} variant="neutral" size="sm">
+                        Back to {flow.name}
                     </Button>
                 </div>
             </Panel>
@@ -126,7 +127,7 @@ export default function SetupLayout() {
                         {isReview ? 'Review' : 'Set up your session'}
                     </h1>
                     <p className="mt-1 text-sm font-semibold text-muted">
-                        {isReview ? 'Step 5 of 5 · New session' : 'Solo Practice · New session'}
+                        {isReview ? 'Step 5 of 5 · New session' : `${flow.name} · New session`}
                     </p>
                 </div>
                 {!isReview && (
@@ -136,17 +137,17 @@ export default function SetupLayout() {
                 )}
             </header>
 
-            <StepBar current={index} />
+            <StepBar current={index} setupUrl={flow.setupUrl} />
 
             <div className="mt-4 flex flex-1 flex-col">
-                <Outlet context={{ draft, change }} />
+                <Outlet context={{ draft, change, flow }} />
             </div>
 
             {/* The review step has its own footer (Start now / Schedule). */}
             {!isReview && (
                 <SetupFooter
-                    back={index > 0 ? stepUrl(index - 1) : undefined}
-                    cancelTo="/practice"
+                    back={index > 0 ? stepUrl(index - 1, flow.setupUrl) : undefined}
+                    cancelTo={flow.homeUrl}
                     hint={problem ?? `Next: ${step.next}`}
                 >
                     <Button size="sm" disabled={Boolean(problem)} onClick={next}>
@@ -159,7 +160,7 @@ export default function SetupLayout() {
 }
 
 /** Five bars with labels. Steps already passed are links back to them. */
-function StepBar({ current }) {
+function StepBar({ current, setupUrl }) {
     return (
         <ol className="mt-6 grid grid-cols-5 gap-3">
             {SETUP_STEPS.map((step, index) => {
@@ -187,7 +188,7 @@ function StepBar({ current }) {
                 return (
                     <li key={step.label} aria-current={index === current ? 'step' : undefined}>
                         {done ? (
-                            <Link to={stepUrl(index)} className="block hover:opacity-80">
+                            <Link to={stepUrl(index, setupUrl)} className="block hover:opacity-80">
                                 {content}
                             </Link>
                         ) : (

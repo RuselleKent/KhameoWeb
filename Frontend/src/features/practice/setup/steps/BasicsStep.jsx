@@ -1,5 +1,5 @@
-// FRONTEND ONLY: no backend yet. Solo Practice setup step 1 (/practice/new/setup): title, estimated time
-// duration, your role and who you're presenting to. Roles and audiences start from Settings → Roles
+// FRONTEND ONLY: no backend yet. Setup step 1 in Solo Practice (/practice/new/setup) and Real Time Rehearsal
+// (/rehearsal/new/setup): title, estimated time duration, your role and who you're presenting to. Roles and audiences start from Settings → Roles
 // (getPracticeRoles); roles or audiences added here only belong to this session.
 
 import { useEffect, useState } from 'react';

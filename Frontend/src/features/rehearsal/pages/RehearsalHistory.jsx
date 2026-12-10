@@ -33,7 +33,7 @@ export default function RehearsalHistory() {
                     <h1 className="mt-1 text-[32px] leading-tight text-ink">Rehearsal history</h1>
                     <p className="mt-1 text-sm text-muted">Your live rehearsals and their reports</p>
                 </div>
-                <Button to="/rehearsal/new" size="sm">
+                <Button to="/rehearsal/new/setup" size="sm">
                     <Plus aria-hidden="true" className="size-4" />
                     New rehearsal
                 </Button>
