@@ -28,7 +28,7 @@ export default function RehearsalHome() {
                     <Button to="/rehearsal/join" variant="neutral" size="sm">
                         Join with code
                     </Button>
-                    <Button to="/rehearsal/new" size="sm">
+                    <Button to="/rehearsal/new/setup" size="sm">
                         <Plus aria-hidden="true" className="size-4" />
                         New session
                     </Button>

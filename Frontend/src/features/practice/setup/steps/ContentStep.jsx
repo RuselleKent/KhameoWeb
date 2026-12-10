@@ -1,5 +1,5 @@
 // FRONTEND ONLY: no backend yet (uploads go to your local Brain, AI questions answer from sample data; see setup.api.js).
-// Solo Practice setup step 4 (/practice/new/setup/content):
+// Setup step 4 (…/new/setup/content) in Solo Practice and Real Time Rehearsal:
 // - Visual outlines and Memorized script: first the upload screen (drop area and what happens next).
 //   Once a file is in, the file bar sits on top and the section editor uses the full width below it.
 //   "Change file" asks first, then clears the file and its sections and goes back to the upload screen.

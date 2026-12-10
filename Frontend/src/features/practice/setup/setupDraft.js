@@ -1,10 +1,11 @@
-// FRONTEND ONLY: no backend yet. The Solo Practice "Set up your session" answers, kept in sessionStorage
-// between the five steps (and a refresh) until "Start now" or "Schedule session" sends them with
-// createPracticeSession() in setup.api.js.
+// FRONTEND ONLY: no backend yet. The "Set up your session" answers, kept in sessionStorage between the five
+// steps (and a refresh) until "Start now" or "Schedule session" sends them. Solo Practice and Real Time
+// Rehearsal share these steps; each keeps its own draft (see setupFlow.js), and Solo Practice is the default.
 
 import { DEFAULT_PILLARS, factorTotal } from '../../groups/pages/activity/activitySetup';
 
-const STORAGE_KEY = 'khameo.practiceDraft';
+export const SOLO_DRAFT_KEY = 'khameo.practiceDraft';
+export const SOLO_SETUP_URL = '/practice/new/setup';
 
 /**
  * Solo Practice scores only the four pillars (no hand-graded custom criteria: there's no evaluator),
@@ -27,7 +28,7 @@ export const AI_QUESTIONS = 10;
 
 export const REMIND_OPTIONS = ['10 minutes before', '30 minutes before', '1 hour before', '1 day before'];
 
-/** The five steps. `path` is under /practice/new/setup; `next` is the hint beside Continue. */
+/** The five steps. `path` is under the flow's setup URL; `next` is the hint beside Continue. */
 export const SETUP_STEPS = [
     { path: '', label: 'Basics', next: 'Set your evaluation criteria' },
     { path: 'criteria', label: 'Criteria', next: 'Select delivery type' },
@@ -36,7 +37,8 @@ export const SETUP_STEPS = [
     { path: 'review', label: 'Review', next: 'Test your microphone' },
 ];
 
-export const stepUrl = (index) => `/practice/new/setup${SETUP_STEPS[index].path ? `/${SETUP_STEPS[index].path}` : ''}`;
+export const stepUrl = (index, setupUrl = SOLO_SETUP_URL) =>
+    `${setupUrl}${SETUP_STEPS[index].path ? `/${SETUP_STEPS[index].path}` : ''}`;
 
 /**
  * sections: [{ section, index }] (the whole section and where it was);
@@ -85,26 +87,26 @@ export function emptyDraft() {
     };
 }
 
-export function loadDraft() {
+export function loadDraft(key = SOLO_DRAFT_KEY) {
     try {
-        const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY));
+        const saved = JSON.parse(sessionStorage.getItem(key));
         return saved ? { ...emptyDraft(), ...saved } : null;
     } catch {
         return null;
     }
 }
 
-export function saveDraft(draft) {
+export function saveDraft(draft, key = SOLO_DRAFT_KEY) {
     try {
-        sessionStorage.setItem(STORAGE_KEY, JSON.stringify(draft));
+        sessionStorage.setItem(key, JSON.stringify(draft));
     } catch {
         // Storage full or blocked: the draft then only lasts until the page closes.
     }
 }
 
-export function clearDraft() {
+export function clearDraft(key = SOLO_DRAFT_KEY) {
     try {
-        sessionStorage.removeItem(STORAGE_KEY);
+        sessionStorage.removeItem(key);
     } catch {
         // Nothing to clear.
     }
@@ -213,7 +215,7 @@ export function criteriaLabel(draft) {
     return basedOn ? `Custom · from ${basedOn}` : 'Custom';
 }
 
-/** The body createPracticeSession() sends. `schedule` is null for "Do it now". */
+/** The body createPracticeSession() and createRehearsal() send. `schedule` is null for "Do it now". */
 export function toPayload(draft, schedule) {
     const role = selectedRole(draft);
     const { content } = draft;

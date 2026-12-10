@@ -71,15 +71,6 @@ export async function joinRehearsal(code) {
     return data;
 }
 
-// ---- New rehearsal -------------------------------------------------------------
-
-/** GET /api/rehearsals/templates → { templates: [{ id, title, detail }] } */
-export async function getTemplates() {
-    if (USE_MOCK) return mock({ templates: SAMPLE_TEMPLATES });
-    const { data } = await api.get('/api/rehearsals/templates');
-    return data;
-}
-
 // ---- History -------------------------------------------------------------------
 
 /**
@@ -395,13 +386,6 @@ const ENDED_CODE = {
         active: false,
     },
 };
-
-const SAMPLE_TEMPLATES = [
-    { id: 'thesis-defense', title: 'Thesis defense', detail: '5 parts · 16 min' },
-    { id: 'group-pitch', title: 'Group pitch', detail: '5 parts · 10 min' },
-    { id: 'class-report', title: 'Class report', detail: '3 parts · 9 min' },
-    { id: 'panel-qa', title: 'Panel Q&A practice', detail: '8 questions · Spontaneous' },
-];
 
 // Ids match the Library's sessions, so "View report" opens the same report.
 // new_attempt_url: "Start new attempt" opens the mic test of a fresh lobby the backend makes from the old one

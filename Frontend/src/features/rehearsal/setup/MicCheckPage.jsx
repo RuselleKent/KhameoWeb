@@ -11,12 +11,13 @@ import Button from '../../../components/ui/Button';
 import { cn } from '../../../lib/utils';
 import Panel from '../../groups/components/Panel';
 import Pill from '../../groups/components/Pill';
+import { clearDraft, stepUrl } from '../../practice/setup/setupDraft';
 import LoadState from '../../settings/components/LoadState';
 import useLoad from '../../settings/useLoad';
 import useMicrophone from '../useMicrophone';
 import { getRehearsal } from './setup.api';
-import { clearDraft, stepUrl } from './setupDraft';
 import SetupFooter from './SetupFooter';
+import { REHEARSAL_FLOW } from './setupFlow';
 import useTestClip from './useTestClip';
 
 const TIPS = [
@@ -35,7 +36,7 @@ export default function MicCheckPage() {
     const [heard, setHeard] = useState(false);
 
     function startRecording() {
-        clearDraft();
+        clearDraft(REHEARSAL_FLOW.draftKey);
         navigate(`/rehearsal/${sessionId}/live`);
     }
 
@@ -43,7 +44,7 @@ export default function MicCheckPage() {
         <section className="flex min-h-[calc(100dvh-4rem)] flex-col">
             <title>Test your microphone · Khameo</title>
             <h1 className="text-[32px] leading-tight text-ink">Test your microphone</h1>
-            <p className="mt-1 text-xs text-muted">Live Rehearsal · Before you begin</p>
+            <p className="mt-1 text-xs text-muted">Real Time Rehearsal · Before you begin</p>
 
             <ol className="mt-4 flex gap-2 text-xs font-semibold">
                 <li className="flex items-center gap-1 rounded-full bg-brand-soft px-3 py-1.5 text-brand">
@@ -83,7 +84,11 @@ export default function MicCheckPage() {
                 </LoadState>
             </div>
 
-            <SetupFooter back={stepUrl(4)} backLabel="Back to review" hint={readyHint(session, heard)}>
+            <SetupFooter
+                back={stepUrl(4, REHEARSAL_FLOW.setupUrl)}
+                backLabel="Back to review"
+                hint={readyHint(session, heard)}
+            >
                 <Button size="sm" disabled={!session || !heard} onClick={startRecording}>
                     Start recording
                 </Button>
@@ -232,7 +237,7 @@ function Wave({ levels }) {
 
 function SessionSummary({ session }) {
     const rows = [
-        ['Time limit', `${session.time_limit} min`],
+        ['Estimated duration', `${session.estimated_minutes} min`],
         ['Target audience', session.audience],
         ['Delivery', session.delivery],
         ['Material', session.material],
@@ -263,5 +268,5 @@ function clipLabel(clip) {
 function readyHint(session, heard) {
     if (!session) return '';
     if (!heard) return 'Read the sentence out loud to finish the check.';
-    return `All set? Your ${session.time_limit}-minute rehearsal is ready.`;
+    return `All set? Estimated time: ${session.estimated_minutes} min.`;
 }

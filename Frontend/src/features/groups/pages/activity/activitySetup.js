@@ -183,16 +183,6 @@ export const DEFAULT_CUSTOM = [
     },
 ];
 
-// Sample sections still used by the Real Time Rehearsal mock (features/rehearsal/setup/setup.api.js).
-// Groups doesn't use them: a group activity's sections come from its uploaded deck.
-export const SAMPLE_SECTIONS = [
-    { id: 1, title: 'Introduction', from: 1, to: 2, minutes: 2 },
-    { id: 2, title: 'Problem and objectives', from: 3, to: 4, minutes: 3 },
-    { id: 3, title: 'Methods', from: 5, to: 8, minutes: 4 },
-    { id: 4, title: 'Results', from: 9, to: 12, minutes: 4 },
-    { id: 5, title: 'Conclusion', from: 13, to: 14, minutes: 3 },
-];
-
 /** "YYYY-MM-DD" for a Date, in the browser's time zone. */
 function localDate(date) {
     const pad = (number) => String(number).padStart(2, '0');

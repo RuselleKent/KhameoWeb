@@ -26,7 +26,7 @@ import { sameName } from './roles';
 
 // Real (Laravel): consent, avatar, username check, finish onboarding. Set USE_MOCK = true to mock them
 // too (no Laravel needed).
-const USE_MOCK = false;
+const USE_MOCK = true;
 // Waits for: the Groups module (Russel): invites, joining groups, two-factor setup, school email and
 // host applications (host path).
 const GROUPS_AND_HOSTS_USE_MOCK = true;

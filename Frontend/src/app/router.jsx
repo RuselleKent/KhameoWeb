@@ -1,4 +1,4 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
 import App from './App';
 import ErrorPage from './ErrorPage';
 import RedirectIfAuthenticated from './RedirectIfAuthenticated';
@@ -52,23 +52,19 @@ import PracticePartReport from '../features/practice/pages/PracticePartReport';
 import PracticeRecord from '../features/practice/pages/PracticeRecord';
 import PracticeReport from '../features/practice/pages/PracticeReport';
 import PracticeSaved from '../features/practice/pages/PracticeSaved';
-import PracticeSetupLayout from '../features/practice/setup/SetupLayout';
-import PracticeBasicsStep from '../features/practice/setup/steps/BasicsStep';
-import PracticeContentStep from '../features/practice/setup/steps/ContentStep';
-import PracticeCriteriaStep from '../features/practice/setup/steps/CriteriaStep';
-import PracticeReviewStep from '../features/practice/setup/steps/ReviewStep';
+import { SOLO_FLOW } from '../features/practice/setup/setupFlow';
+import SetupLayout from '../features/practice/setup/SetupLayout';
+import BasicsStep from '../features/practice/setup/steps/BasicsStep';
+import ContentStep from '../features/practice/setup/steps/ContentStep';
+import CriteriaStep from '../features/practice/setup/steps/CriteriaStep';
+import ReviewStep from '../features/practice/setup/steps/ReviewStep';
 import RehearsalHome from '../features/rehearsal/pages/RehearsalHome';
 import JoinRehearsal from '../features/rehearsal/pages/JoinRehearsal';
-import NewRehearsal from '../features/rehearsal/pages/NewRehearsal';
 import RehearsalHistory from '../features/rehearsal/pages/RehearsalHistory';
 import RehearsalLobby from '../features/rehearsal/pages/RehearsalLobby';
 import MicTest from '../features/rehearsal/pages/MicTest';
-import SetupLayout from '../features/rehearsal/setup/SetupLayout';
-import BasicsStep from '../features/rehearsal/setup/steps/BasicsStep';
-import CriteriaSetupStep from '../features/rehearsal/setup/steps/CriteriaSetupStep';
+import { REHEARSAL_FLOW } from '../features/rehearsal/setup/setupFlow';
 import DeliveryStep from '../features/rehearsal/setup/steps/DeliveryStep';
-import ContentStep from '../features/rehearsal/setup/steps/ContentStep';
-import ReviewStep from '../features/rehearsal/setup/steps/ReviewStep';
 import MicCheckPage from '../features/rehearsal/setup/MicCheckPage';
 import AppLayout from '../components/layout/AppLayout';
 import ComingSoonPage from '../components/layout/ComingSoonPage';
@@ -154,6 +150,15 @@ function invitePathRoutes(pathId, invitePage, profilePage, readyPage) {
     ],
   };
 }
+
+// "Set up your session": the same five steps for New session in Solo Practice and in Real Time Rehearsal.
+const SETUP_STEPS = [
+    { index: true, element: <BasicsStep /> },
+    { path: 'criteria', element: <CriteriaStep /> },
+    { path: 'delivery', element: <DeliveryStep /> },
+    { path: 'content', element: <ContentStep /> },
+    { path: 'review', element: <ReviewStep /> },
+];
 
 // Redirect rules: docs/api-auth.md → "Session and redirect rules".
 export const router = createBrowserRouter([
@@ -441,17 +446,11 @@ export const router = createBrowserRouter([
                   { path: 'practice', element: <PracticeHome /> },
                   { path: 'practice/templates', element: <PracticeHome templatesOpen /> },
                   // New session (?template= starts from a template, ?draft= resumes a saved setup): five steps,
-                  // each its own page. Delivery is the same screen as Live Rehearsal's setup.
+                  // each its own page. The key keeps its draft apart from the rehearsal one below.
                   {
                     path: 'practice/new/setup',
-                    element: <PracticeSetupLayout />,
-                    children: [
-                      { index: true, element: <PracticeBasicsStep /> },
-                      { path: 'criteria', element: <PracticeCriteriaStep /> },
-                      { path: 'delivery', element: <DeliveryStep /> },
-                      { path: 'content', element: <PracticeContentStep /> },
-                      { path: 'review', element: <PracticeReviewStep /> },
-                    ],
+                    element: <SetupLayout key="solo" flow={SOLO_FLOW} />,
+                    children: SETUP_STEPS,
                   },
                   // The microphone test after "Start now" (also /practice/demo-visual/mic-check, -memorized, -question).
                   // "Practice again" on a report opens it with "Focus your next rehearsal" from that report.
@@ -474,25 +473,18 @@ export const router = createBrowserRouter([
                   // (?tab=transcript, listen or compare picks the part to open).
                   { path: 'library/archived', element: <ComingSoonPage title="Archived sessions" /> },
                   { path: 'library/:sessionId', element: <ComingSoonPage title="Session report" /> },
-                  // Live Rehearsal: home, join with a code, new session, history, and one session's lobby and mic test.
+                  // Real Time Rehearsal: home, join with a code, new session, history, and one session's lobby and mic test.
                   { path: 'rehearsal', element: <RehearsalHome /> },
                   { path: 'rehearsal/join', element: <JoinRehearsal /> },
-                  { path: 'rehearsal/new', element: <NewRehearsal /> },
+                  { path: 'rehearsal/new', element: <Navigate to="/rehearsal/new/setup" replace /> },
                   { path: 'rehearsal/history', element: <RehearsalHistory /> },
                   { path: 'rehearsal/:sessionId/lobby', element: <RehearsalLobby /> },
                   { path: 'rehearsal/:sessionId/mic-test', element: <MicTest /> },
-                  // New rehearsal → Start from scratch (or ?template=): five steps, each its own page,
-                  // then the microphone test for that session.
+                  // New session: the same five steps as Solo Practice, then the microphone test for that session.
                   {
                     path: 'rehearsal/new/setup',
-                    element: <SetupLayout />,
-                    children: [
-                      { index: true, element: <BasicsStep /> },
-                      { path: 'criteria', element: <CriteriaSetupStep /> },
-                      { path: 'delivery', element: <DeliveryStep /> },
-                      { path: 'content', element: <ContentStep /> },
-                      { path: 'review', element: <ReviewStep /> },
-                    ],
+                    element: <SetupLayout key="rehearsal" flow={REHEARSAL_FLOW} />,
+                    children: SETUP_STEPS,
                   },
                   { path: 'rehearsal/:sessionId/start', element: <MicCheckPage /> },
                   // FRONTEND ONLY: not built yet. The rehearsal room (recording).
